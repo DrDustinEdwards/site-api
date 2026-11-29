@@ -1,14 +1,12 @@
 // The shared media library over its D1 store, an R2 bucket and the Images binding, each faked at its edge. The
 // conformance suite runs over it, then each behavior that sites' own copies could disagree on is checked once.
 
-import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import {
   d1MediaStore,
   mediaLibrary,
   MEDIA_LIBRARY_SQL,
-  type D1BatchLike,
   type MediaBucket,
   type MediaLibraryOptions,
   type MediaUse,
@@ -16,42 +14,8 @@ import {
 } from "../src/index.js";
 import { runConformance } from "../src/conformance.js";
 import { memoryAdapter } from "../src/testing.js";
+import { d1 } from "./d1.js";
 import { KEY, ORIGIN, png, site } from "./helpers.js";
-
-/** SQLite as D1, with D1's batch: the statements run in one transaction. */
-function d1(sql: string): D1BatchLike & { db: DatabaseSync } {
-  const db = new DatabaseSync(":memory:");
-  db.exec(sql);
-  type Bound = { sql: string; values: unknown[] };
-  const statement = (sql: string, values: unknown[] = []) => {
-    const s = {
-      bound: { sql, values } as Bound,
-      bind: (...next: unknown[]) => statement(sql, next),
-      first: async <T>() => (db.prepare(sql).get(...(values as never[])) ?? null) as T | null,
-      all: async <T>() => ({ results: db.prepare(sql).all(...(values as never[])) as T[] }),
-      run: async () => db.prepare(sql).run(...(values as never[])),
-    };
-    return s;
-  };
-  return {
-    db,
-    prepare: (sql) => statement(sql),
-    batch: async (statements) => {
-      db.exec("BEGIN");
-      try {
-        const out = statements.map((s) => {
-          const { sql, values } = (s as unknown as { bound: Bound }).bound;
-          return { results: db.prepare(sql).all(...(values as never[])) };
-        });
-        db.exec("COMMIT");
-        return out;
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-}
 
 /** An R2 bucket in memory, with etags and conditional puts. */
 function bucket(): MediaBucket & {

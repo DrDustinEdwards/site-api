@@ -2,6 +2,7 @@
 // a site that drifts fails here by name instead of somewhere later in Carrel.
 
 import type { z } from "zod";
+import type { MediaReplace } from "./adapter/media.js";
 import {
   BacklinkList,
   CONTENT_FILTERS,
@@ -299,16 +300,7 @@ export function createSiteClient(config: SiteClientConfig) {
        * New bytes for a file under the same id and address, in the file's own type. Alt, caption and tags stay; the focal
        * point is cleared. `sizesNeedPurge` says whether the site's cache may still serve sizes of the old file.
        */
-      replace: async (
-        id: string,
-        input: {
-          bytes: Uint8Array;
-          contentType: string;
-          filename: string;
-          expectedVersion: string;
-          changeId: string;
-        },
-      ) =>
+      replace: async (id: string, input: MediaReplace) =>
         MediaReplaceResult.parse(
           await (
             await call(
