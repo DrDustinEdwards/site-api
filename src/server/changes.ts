@@ -95,7 +95,7 @@ export function pageChanges({
    * rename onto it, takes the tombstone away. The trash emptying itself keeps it. Throws when the store cannot.
    */
   async function keepTombstones(change: Change, after: Page | null): Promise<void> {
-    if (!store?.markGone || !store.clearGone) return;
+    if (!store) return;
     const { action, before } = change;
     if ((action === "delete" || action === "trash") && before.status === "published" && before.path)
       await store.markGone(before.path, new Date().toISOString());
@@ -147,7 +147,7 @@ export function pageChanges({
       async (hook, ok) => {
         const id = queued.get(hook.name);
         if (ok && id) await store!.dropHookRetry(id);
-        if (store?.putHookRun && event.changeId)
+        if (store && event.changeId)
           await store.putHookRun({
             changeId: event.changeId,
             hook: hook.name,

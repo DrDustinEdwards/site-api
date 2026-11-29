@@ -1,8 +1,5 @@
-// The upload step every site's media adapter ran for itself, once: the checks, HEIC and HEIF to JPEG, a
-// photo's private metadata taken out, the shrink to the site's longest edge, what the picture says about itself, a file
-// name in words, the placeholder and main color, and the hashes. A site's `upload` calls prepareUpload and stores what it
-// answers. readEmbedded, stripMetadata and the PNG reader are byte work on Web APIs alone, so they run in a Worker; the
-// conversion, the shrink and the placeholder go through the Images binding.
+// The upload step a site's `upload` runs (prepareUpload). The metadata reading and stripping are byte work on Web APIs
+// alone; the conversion, the shrink and the placeholder go through the Images binding.
 
 import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { concatBytes, sha256Hex, toBase64, toHex } from "@dustinedwards/site-runtime/encoding";
@@ -235,10 +232,7 @@ export interface PreparedUpload {
   bytes: Uint8Array;
   /** The stored type: image/jpeg for a HEIC or HEIF upload, else the upload's. */
   contentType: string;
-  /**
-   * The name to store: a camera's or a phone's own name (IMG_0001, DSC01234, PXL_..., Screenshot ...) becomes
-   * words from the alt text, else the embedded caption, and the extension is the stored type's (.jpg for a converted HEIC).
-   */
+  /** The name to store (fileNameFor, with the alt text, else the embedded caption). */
   filename: string;
   /** The stored picture's size, as the Images binding measures it; null for a file it cannot measure. */
   width: number | null;

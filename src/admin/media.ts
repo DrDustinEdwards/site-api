@@ -82,11 +82,9 @@ export interface MediaData {
     usage: boolean;
     /** The orientation and kind filters. */
     filters: boolean;
-    /** The `import` intent. */
     import: boolean;
     /** The `credit` intent, and rows carry credit, license, sourceUrl and licenseExpires. */
     credit: boolean;
-    /** The `transform` intent. */
     transform: boolean;
     /** The inspector's history, and the `revert` intent. */
     history: boolean;
@@ -98,7 +96,6 @@ export interface MediaData {
     resizePass: boolean;
     /** The site fills credit, license, caption and taken date from embedded metadata at upload. */
     embedded: boolean;
-    /** The query's `suggest`. */
     suggestions: boolean;
     /** The `suggest` intent, the model's alt text and tags for a file before it is uploaded or imported. */
     uploadSuggestions: boolean;

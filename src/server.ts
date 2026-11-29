@@ -44,13 +44,7 @@ import {
   type WaitUntil,
 } from "./server/types.js";
 
-export type {
-  D1SiteApiStore,
-  HookRetry,
-  PreviewLinkRow,
-  SiteApiStore,
-  StoredWrite,
-} from "./store.js";
+export type { HookRetry, PreviewLinkRow, SiteApiStore, StoredWrite } from "./store.js";
 export { tombstoneResponse, gonePath, tombstoned } from "./store.js";
 export { HOOK_BACKOFF_MINUTES } from "./server/changes.js";
 export { PREVIEW_LINK_PATH } from "./server/preview-links.js";
@@ -123,7 +117,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
   };
   const publishHooks = hooks.filter((h) => hears(h, probe)).map((h) => h.name);
 
-  const hookRuns: Route[] = store?.hookRuns
+  const hookRuns: Route[] = store
     ? [
         {
           method: "GET",
@@ -131,7 +125,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           pattern: /^\/hooks\/recent$/,
           run: async (_m, url) => {
             const { changeId } = readQuery(url, HookRunsQuery);
-            return answer(HookRunList, { items: await store.hookRuns!(changeId) }, "hook runs");
+            return answer(HookRunList, { items: await store.hookRuns(changeId) }, "hook runs");
           },
         },
       ]
@@ -280,9 +274,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     }
 
     const write =
-      (hooks.length > 0 || store?.markGone) && request.method !== "GET"
-        ? PAGE_WRITE.exec(path)
-        : null;
+      (hooks.length > 0 || store) && request.method !== "GET" ? PAGE_WRITE.exec(path) : null;
     // A malformed escape in the id is the route's to refuse (400 invalid); decoding it here would throw out of the handler.
     let id = "";
     try {

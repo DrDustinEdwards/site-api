@@ -120,7 +120,6 @@ export interface ConfirmRequest {
   intent: string;
   title: string;
   lead?: string;
-  /** The button that does it. */
   action: string;
   /** Typed into the dialog and posted back as `confirm`: the number of items, so the count is read. */
   typeToConfirm?: string;

@@ -59,31 +59,28 @@ export interface SiteApiStore {
   uploadedMedia(sha256: string): Promise<string | null>;
   /** Remembers the file an upload or import with this key became, replacing an earlier one. */
   putUploadedMedia(sha256: string, mediaId: string, at: string): Promise<void>;
-  // ---------- optional so a site's own older store still fits; d1SiteApiStore has them all
   /** Keeps a tombstone for a path whose live item was deleted or trashed, so the site answers it 410 (tombstoneResponse). */
-  markGone?(path: string, at: string): Promise<void>;
+  markGone(path: string, at: string): Promise<void>;
   /** Drops the tombstone: something is live at the path again. */
-  clearGone?(path: string): Promise<void>;
+  clearGone(path: string): Promise<void>;
   /** True when the path holds a tombstone. A site calls it from its not-found handler. */
-  isGone?(path: string): Promise<boolean>;
+  isGone(path: string): Promise<boolean>;
   /** Keeps one publish hook's run under its change id, for `GET /hooks/recent`. */
-  putHookRun?(run: { changeId: string; hook: string; ok: boolean; at: string }): Promise<void>;
+  putHookRun(run: { changeId: string; hook: string; ok: boolean; at: string }): Promise<void>;
   /** The hook runs kept under a change id, the oldest first. */
-  hookRuns?(changeId: string): Promise<Array<{ hook: string; ok: boolean; at: string }>>;
+  hookRuns(changeId: string): Promise<Array<{ hook: string; ok: boolean; at: string }>>;
   /** Drops every hook run kept before `before`. */
-  pruneHookRuns?(before: string): Promise<void>;
+  pruneHookRuns(before: string): Promise<void>;
   /** Drops the tombstones the conformance probe's deleted posts left (a path ending in `carrel-conformance-…`) kept before `before`. */
-  pruneProbeGone?(before: string): Promise<void>;
+  pruneProbeGone(before: string): Promise<void>;
   /** Drops the preview links that expired, and those revoked, before `before`. */
-  prunePreviewLinks?(before: string): Promise<void>;
+  prunePreviewLinks(before: string): Promise<void>;
   /**
    * Drops each media change-log entry a newer one for the same file replaced (a poll answers each file once, so none is
    * lost; the newest entry stays, so cursors keep working). A site with no standard media tables has none to drop.
    */
-  compactMediaChanges?(): Promise<void>;
+  compactMediaChanges(): Promise<void>;
 }
-
-export type D1SiteApiStore = Required<SiteApiStore>;
 
 /**
  * A path as a tombstone keys it: no query or fragment, and no trailing slash but the root's, so /blog/a/ and /blog/a are
@@ -273,7 +270,7 @@ const toLink = (r: LinkRow): PreviewLinkRow => ({
   changeId: r.change_id,
 });
 
-export function d1SiteApiStore(db: D1Like): D1SiteApiStore {
+export function d1SiteApiStore(db: D1Like): SiteApiStore {
   const claimWrite: SiteApiStore["claimWrite"] = async (changeId, claim) => {
     // One statement, so two requests racing for an id cannot both win: the insert, or the takeover of the same
     // request's stale claim, returns the row only when it was this request's.

@@ -5,7 +5,7 @@ import { isDatabaseDown } from "@dustinedwards/site-runtime/log";
 import { describe, expect, it } from "vitest";
 import { createSiteClient, SiteApiError } from "../src/client.js";
 import { createSiteApi, indexNowHook, type PublishEvent } from "../src/index.js";
-import { d1SiteApiStore, SITE_API_STORE_SQL, type D1SiteApiStore } from "../src/store.js";
+import { d1SiteApiStore, SITE_API_STORE_SQL, type SiteApiStore } from "../src/store.js";
 import { d1 } from "./d1.js";
 import { memoryAdapter } from "../src/testing.js";
 import { KEY, ORIGIN, allow, body, clientOf, req } from "./helpers.js";
@@ -422,7 +422,7 @@ describe("a write a Worker never finished", () => {
 
   function stopping(
     hooks: Parameters<typeof siteWithHooks>[0],
-    wrap: (store: D1SiteApiStore) => Partial<D1SiteApiStore> = () => ({}),
+    wrap: (store: SiteApiStore) => Partial<SiteApiStore> = () => ({}),
   ) {
     const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
     const site = siteWithHooks(hooks, { store: { ...store, ...wrap(store) } });
