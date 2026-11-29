@@ -1,3 +1,5 @@
+import { pngBlocks, pngChunks } from "../media-upload/containers.js";
+import { u32be } from "../media-upload/bytes.js";
 import { splitSource } from "@drdustinedwards/site-helpers/frontmatter";
 import { postFieldsOf, tagsOf } from "../frontmatter.js";
 import type {
@@ -92,16 +94,6 @@ export const MEMORY_MEDIA_LIMITS: MediaUploadLimits = {
   types: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"],
 };
 
-export const EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-  "image/avif": "avif",
-  "image/svg+xml": "svg",
-  "application/pdf": "pdf",
-};
-
 export interface StoredMedia {
   item: MediaItem;
   bytes: Uint8Array;
@@ -113,33 +105,15 @@ export interface StoredMedia {
 
 /** A PNG's width and height from its IHDR chunk, as a site measures an upload; null for anything else. */
 export function measure(bytes: Uint8Array): { width: number; height: number } | null {
-  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => bytes[i] === v);
-  if (!png || bytes.length < 24 || String.fromCharCode(...bytes.subarray(12, 16)) !== "IHDR")
-    return null;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const [width, height] = [view.getUint32(16), view.getUint32(20)];
+  const ihdr = u32be(bytes, 0) === 0x89504e47 ? pngChunks(bytes)[0] : undefined;
+  if (ihdr?.type !== "IHDR" || ihdr.data.length < 8) return null;
+  const [width, height] = [u32be(ihdr.data, 0), u32be(ihdr.data, 4)];
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-/** A PNG's tEXt chunks, the embedded metadata the reference adapter reads (a real site reads IPTC and EXIF as well). */
+/** A PNG's text chunks, the embedded metadata the reference adapter reads (a real site reads IPTC and EXIF as well). */
 export function pngText(bytes: Uint8Array): Record<string, string> {
-  const found: Record<string, string> = {};
-  if (!measure(bytes)) return found;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let at = 8; at + 8 <= bytes.length;) {
-    const length = view.getUint32(at);
-    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-    const data = bytes.subarray(at + 8, Math.min(at + 8 + length, bytes.length));
-    if (type === "tEXt") {
-      const nul = data.indexOf(0);
-      if (nul > 0)
-        found[String.fromCharCode(...data.subarray(0, nul))] = String.fromCharCode(
-          ...data.subarray(nul + 1),
-        );
-    }
-    at += 12 + length;
-  }
-  return found;
+  return measure(bytes) ? pngBlocks(bytes).text : {};
 }
 
 /** The item with its tags, where its frontmatter can hold them, and its authors and excerpt where it has them. */

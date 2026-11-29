@@ -1,3 +1,4 @@
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { editImage } from "@dustinedwards/site-runtime/image";
 
 import {
@@ -329,9 +330,7 @@ export function writeMethods(core: LibraryCore, options: MediaLibraryOptions) {
             try {
               return await options.suggest!(object.body, id);
             } catch (error) {
-              throw new RefusedError(
-                `No suggestion was made: ${error instanceof Error ? error.message : String(error)}`,
-              );
+              throw new RefusedError(`No suggestion was made: ${errorMessage(error)}`);
             }
           },
           async suggestFile({ bytes }: { bytes: Uint8Array; contentType: string }) {

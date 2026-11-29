@@ -125,12 +125,20 @@ export function orderAndPage<T>(
       (dir === "asc" ? 1 : -1)
     );
   });
-  const start = Math.max(0, Number.parseInt(query.cursor ?? "0", 10) || 0);
-  const next = start + query.limit;
   return {
-    page: ordered.slice(start, next),
+    ...offsetPage(ordered, query.cursor, query.limit),
     total: ordered.length,
-    nextCursor: next < ordered.length ? String(next) : null,
     sorted: { sort, dir },
   };
+}
+
+/** The `limit` rows from an offset cursor ("0" or absent is the start), and the cursor of the page after. */
+export function offsetPage<T>(
+  rows: readonly T[],
+  cursor: string | undefined,
+  limit: number,
+): { page: T[]; nextCursor: string | null } {
+  const start = Math.max(0, Number.parseInt(cursor ?? "0", 10) || 0);
+  const next = start + limit;
+  return { page: rows.slice(start, next), nextCursor: next < rows.length ? String(next) : null };
 }

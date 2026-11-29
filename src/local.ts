@@ -1,8 +1,5 @@
-// A site's own admin, talking to its own adapter in process. localClient(adapter) answers every
-// method createSiteClient does, with the same types and the same SiteApiError, by handing each
-// request straight to createSiteApi's handler: no network, no configured key, and the very code
-// Carrel's requests meet. So every route rule, version check, upload check and zod parse is the one
-// Carrel gets, and the content kit (./admin) runs the same against either client.
+// A site's own admin, talking to its own adapter in process: localClient(adapter) is createSiteClient with each request
+// handed straight to createSiteApi's handler, so every rule Carrel's requests meet applies, with no network and no key.
 
 import { toHex } from "@dustinedwards/site-runtime/encoding";
 import type { SiteAdapter } from "./adapter.js";

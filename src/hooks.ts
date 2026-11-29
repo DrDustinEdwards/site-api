@@ -2,6 +2,7 @@
 // schedule did. A hook never decides anything: the write has already happened, so a hook that fails is logged and the
 // write stands.
 
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import type { ContentStatus } from "./contract.js";
 
 /**
@@ -78,6 +79,15 @@ export function hears(hook: PublishHook, event: PublishEvent): boolean {
   return live === undefined || live === "published";
 }
 
+/** Runs one hook: null when it worked, else why it failed. */
+export async function hookError(hook: PublishHook, event: PublishEvent): Promise<string | null> {
+  try {
+    return (await hook.run(event)) === false ? "the hook reported a failure" : null;
+  } catch (thrown) {
+    return errorMessage(thrown);
+  }
+}
+
 /**
  * Runs every hook that hears the event at once, and logs each one that fails. Never throws. `failed` is told
  * each failure, so the package keeps it for a retry where the site has a store.
@@ -94,12 +104,7 @@ export async function runHooks(
     hooks
       .filter((hook) => hears(hook, event))
       .map(async (hook) => {
-        let error: string | null;
-        try {
-          error = (await hook.run(event)) === false ? "the hook reported a failure" : null;
-        } catch (thrown) {
-          error = thrown instanceof Error ? thrown.message : String(thrown);
-        }
+        const error = await hookError(hook, event);
         await ran?.(hook, error === null).catch((e) =>
           log({ siteApi: "hook-run-not-kept", hook: hook.name, error: String(e) }),
         );

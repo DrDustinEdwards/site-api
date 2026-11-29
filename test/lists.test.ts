@@ -3,21 +3,12 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { orderAndPage } from "../src/adapter.js";
-import { createSiteClient } from "../src/client.js";
 import { memoryAdapter, type MemoryAdapterOptions } from "../src/testing.js";
-import { KEY, ORIGIN, req, site } from "./helpers.js";
+import { req, site, siteWithClient } from "./helpers.js";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-function client(options: MemoryAdapterOptions = {}) {
-  const adapter = memoryAdapter(options);
-  const s = site(adapter);
-  return {
-    adapter,
-    api: s.api,
-    client: createSiteClient({ baseUrl: ORIGIN, key: KEY, fetch: s.fetch }),
-  };
-}
+const client = (options: MemoryAdapterOptions = {}) => siteWithClient(memoryAdapter(options));
 
 describe("media lenses and sort", () => {
   it("answers each lens with the files it names, the total across pages, and the order it applied", async () => {

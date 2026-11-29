@@ -20,9 +20,9 @@ export async function mediaChecks(ctx: ConformanceContext): Promise<void> {
     capabilities,
     check,
     probe,
-    errorCode,
     send,
     expectStatus,
+    expectError,
   } = ctx;
 
   if (capabilities?.media) {
@@ -65,11 +65,7 @@ export async function mediaChecks(ctx: ConformanceContext): Promise<void> {
           `${origin}${PREFIX}/media/${encodeURIComponent(MEDIA_PROBE_ID)}?changeId=${probe()}`,
           { method: "DELETE", headers: auth },
         );
-        expectStatus(response, 404, "unknown media delete");
-        const code = await errorCode(response);
-        if (code !== "not-found")
-          throw new Error(`error code ${code ?? "missing"}, expected not-found`);
-        return "404 not-found";
+        return expectError(response, 404, "not-found", "unknown media delete");
       });
 
       await check("media upload of a type the site does not accept: refused", async () => {
@@ -81,11 +77,7 @@ export async function mediaChecks(ctx: ConformanceContext): Promise<void> {
             body: "A conforming site refuses this upload.",
           },
         );
-        expectStatus(response, 400, "disallowed upload");
-        const code = await errorCode(response);
-        if (code !== "invalid")
-          throw new Error(`error code ${code ?? "missing"}, expected invalid`);
-        return "400 invalid";
+        return expectError(response, 400, "invalid", "disallowed upload");
       });
 
       // Writes. Each is optional: where the site declares the capability, the probe is refused as
@@ -100,17 +92,9 @@ export async function mediaChecks(ctx: ConformanceContext): Promise<void> {
         code: string,
         what: string,
       ) {
-        if (!offered) {
-          expectStatus(response, 501, `${what} without the capability`);
-          const got = await errorCode(response);
-          if (got !== "not-implemented")
-            throw new Error(`error code ${got ?? "missing"}, expected not-implemented`);
-          return "501 not-implemented";
-        }
-        expectStatus(response, status, what);
-        const got = await errorCode(response);
-        if (got !== code) throw new Error(`error code ${got ?? "missing"}, expected ${code}`);
-        return `${status} ${code}`;
+        return offered
+          ? expectError(response, status, code, what)
+          : expectError(response, 501, "not-implemented", `${what} without the capability`);
       }
 
       const writes: Array<[string, boolean | undefined, string, string, unknown]> = [

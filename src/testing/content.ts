@@ -5,6 +5,7 @@ import {
   transcriptVersion,
   VersionConflictError,
   type SiteAdapter,
+  offsetPage,
 } from "../adapter.js";
 import { joinSource, splitSource } from "@drdustinedwards/site-helpers/frontmatter";
 import { POST_FIELDS, SEARCH_FIELDS, setTags as writeTags } from "../frontmatter.js";
@@ -230,12 +231,10 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
             a.id.localeCompare(b.id),
         );
       }
-      const start = query.cursor ? Number(query.cursor) : 0;
-      const page = all.slice(start, start + query.limit);
-      const next = start + query.limit < all.length ? String(start + query.limit) : null;
+      const { page, nextCursor } = offsetPage(all, query.cursor, query.limit);
       return {
         items: page.map(summaryOf),
-        nextCursor: next,
+        nextCursor,
         total: all.length,
         ...(sorted ? { sorted } : {}),
       };

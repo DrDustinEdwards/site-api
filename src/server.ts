@@ -3,9 +3,9 @@
 // Order is the guard: prefix, then rate limit, then key, then route. A request outside the prefix
 // is never served, whatever key it carries; a request without the key learns nothing about routes.
 
-import { clientIp, jsonResponse } from "@dustinedwards/site-runtime/http";
+import { clientIp } from "@dustinedwards/site-runtime/http";
 import { safeEqual } from "@dustinedwards/site-runtime/compare";
-import { isDatabaseDown } from "@dustinedwards/site-runtime/log";
+import { isDatabaseDown, errorMessage } from "@dustinedwards/site-runtime/log";
 import { limit } from "@dustinedwards/site-runtime/rate-limit";
 
 import type { DueSchedule } from "./adapter.js";
@@ -15,10 +15,9 @@ import { pageChanges, type Change } from "./server/changes.js";
 import { contentRoutes } from "./server/content.js";
 import { HookRunList, HookRunsQuery } from "./contract.js";
 import {
-  BASE_HEADERS,
+  answer,
   describeFailure,
   fail,
-  checked,
   MAX_BODY_BYTES,
   readQuery,
   refuseAnyQuery,
@@ -45,13 +44,7 @@ import {
   type WaitUntil,
 } from "./server/types.js";
 
-export type {
-  D1SiteApiStore,
-  HookRetry,
-  PreviewLinkRow,
-  SiteApiStore,
-  StoredWrite,
-} from "./store.js";
+export type { HookRetry, PreviewLinkRow, SiteApiStore, StoredWrite } from "./store.js";
 export { tombstoneResponse, gonePath, tombstoned } from "./store.js";
 export { HOOK_BACKOFF_MINUTES } from "./server/changes.js";
 export { PREVIEW_LINK_PATH } from "./server/preview-links.js";
@@ -124,7 +117,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
   };
   const publishHooks = hooks.filter((h) => hears(h, probe)).map((h) => h.name);
 
-  const hookRuns: Route[] = store?.hookRuns
+  const hookRuns: Route[] = store
     ? [
         {
           method: "GET",
@@ -132,11 +125,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           pattern: /^\/hooks\/recent$/,
           run: async (_m, url) => {
             const { changeId } = readQuery(url, HookRunsQuery);
-            return jsonResponse(
-              checked(HookRunList, { items: await store.hookRuns!(changeId) }, "hook runs"),
-              200,
-              BASE_HEADERS,
-            );
+            return answer(HookRunList, { items: await store.hookRuns(changeId) }, "hook runs");
           },
         },
       ]
@@ -216,7 +205,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           siteApi: "schedule-failed",
           id: item.id,
           kind: item.kind,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         });
       }
     }
@@ -285,9 +274,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     }
 
     const write =
-      (hooks.length > 0 || store?.markGone) && request.method !== "GET"
-        ? PAGE_WRITE.exec(path)
-        : null;
+      (hooks.length > 0 || store) && request.method !== "GET" ? PAGE_WRITE.exec(path) : null;
     // A malformed escape in the id is the route's to refuse (400 invalid); decoding it here would throw out of the handler.
     let id = "";
     try {
@@ -379,7 +366,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     } catch (error) {
       log({
         siteApi: "preview-link-failed",
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
       return page(503, "This preview is unavailable.");
     }

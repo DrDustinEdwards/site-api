@@ -1,3 +1,4 @@
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { FOCUS_METADATA } from "@dustinedwards/site-runtime/image";
 
 import { NotFoundError, RefusedError, VersionConflictError } from "../adapter.js";
@@ -49,7 +50,7 @@ export function libraryCore(options: MediaLibraryOptions) {
       return uses;
     } catch (error) {
       throw new RefusedError(
-        `The site could not check where its files are used, so nothing was done (${error instanceof Error ? error.message : String(error)}).`,
+        `The site could not check where its files are used, so nothing was done (${errorMessage(error)}).`,
       );
     }
   }

@@ -47,6 +47,7 @@ import {
 import { splitSource } from "@drdustinedwards/site-helpers/frontmatter";
 import { missingAltFields } from "../frontmatter.js";
 import {
+  answer,
   BadRequest,
   BASE_HEADERS,
   ContractBreach,
@@ -92,32 +93,23 @@ export function contentRoutes(
     m: RegExpMatchArray,
     request: Request,
     run: (contentId: string, request: Request) => Promise<unknown>,
-  ) =>
-    jsonResponse(
-      checked(WriteResult, await run(id(m), request), "write result"),
-      200,
-      BASE_HEADERS,
-    );
+  ) => answer(WriteResult, await run(id(m), request), "write result");
 
   return [
     {
       method: "GET",
       pattern: /^\/meta$/,
       run: async () =>
-        jsonResponse(
-          checked(
-            Meta,
-            {
-              api: "carrel-site-api",
-              packageVersion: PACKAGE_VERSION,
-              schemaHash: await schemaHash(),
-              site: adapter.site,
-              capabilities: capabilitiesOf(adapter, options),
-            },
-            "meta",
-          ),
-          200,
-          BASE_HEADERS,
+        answer(
+          Meta,
+          {
+            api: "carrel-site-api",
+            packageVersion: PACKAGE_VERSION,
+            schemaHash: await schemaHash(),
+            site: adapter.site,
+            capabilities: capabilitiesOf(adapter, options),
+          },
+          "meta",
         ),
     },
     {
@@ -149,7 +141,7 @@ export function contentRoutes(
           adapter.content.setTranscript && doc.transcript !== undefined
             ? { ...doc, transcriptVersion: await transcriptVersion(doc.transcript) }
             : doc;
-        return jsonResponse(checked(ContentDoc, named, "content"), 200, BASE_HEADERS);
+        return answer(ContentDoc, named, "content");
       },
     },
     {
@@ -225,11 +217,7 @@ export function contentRoutes(
           return notImplemented("This site does not schedule updates to live posts.");
         const update = await adapter.schedules.get(contentId);
         if (!update) throw new NotFoundError("Nothing is scheduled for this item.");
-        return jsonResponse(
-          checked(ScheduledUpdate, update, "scheduled update"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(ScheduledUpdate, update, "scheduled update");
       },
     },
     {
@@ -240,17 +228,10 @@ export function contentRoutes(
         const contentId = id(m);
         if (!adapter.schedules)
           return notImplemented("This site does not schedule updates to live posts.");
-        return jsonResponse(
-          checked(
-            WriteResult,
-            await adapter.schedules.cancel(
-              contentId,
-              withActor(readQuery(url, ScheduleCancelQuery)),
-            ),
-            "schedule cancel",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          WriteResult,
+          await adapter.schedules.cancel(contentId, withActor(readQuery(url, ScheduleCancelQuery))),
+          "schedule cancel",
         );
       },
     },
@@ -268,7 +249,7 @@ export function contentRoutes(
       run: async (m) => {
         const items = await adapter.content.revisions(id(m));
         if (!items) throw new NotFoundError();
-        return jsonResponse(checked(RevisionList, { items }, "revisions"), 200, BASE_HEADERS);
+        return answer(RevisionList, { items }, "revisions");
       },
     },
     {
@@ -279,11 +260,7 @@ export function contentRoutes(
         const version = pathParam(m[2], Version, "version");
         const source = await adapter.content.revisionSource(contentId, version);
         if (source === null) throw new NotFoundError("No such version.");
-        return jsonResponse(
-          checked(RevisionSource, { id: contentId, version, source }, "revision source"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(RevisionSource, { id: contentId, version, source }, "revision source");
       },
     },
     {
@@ -297,14 +274,10 @@ export function contentRoutes(
           return notImplemented("This site does not delete content through the API.");
         const query = readQuery(url, ContentDeleteQuery);
         await adapter.content.delete(contentId, withActor(query));
-        return jsonResponse(
-          checked(
-            ContentDeleteResult,
-            { id: contentId, deleted: true, changeId: query.changeId },
-            "content delete",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          ContentDeleteResult,
+          { id: contentId, deleted: true, changeId: query.changeId },
+          "content delete",
         );
       },
     },
@@ -321,14 +294,10 @@ export function contentRoutes(
         const tags = input.tags.filter(
           (t) => !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()),
         );
-        return jsonResponse(
-          checked(
-            WriteResult,
-            await adapter.content.setTags(contentId, { ...input, tags }),
-            "content tags",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          WriteResult,
+          await adapter.content.setTags(contentId, { ...input, tags }),
+          "content tags",
         );
       },
     },
@@ -342,19 +311,15 @@ export function contentRoutes(
         const input = await readBody(request, TranscriptInput);
         const transcript = input.transcript.replace(/\r\n/g, "\n");
         const written = await adapter.content.setTranscript(contentId, { ...input, transcript });
-        return jsonResponse(
-          checked(
-            TranscriptWriteResult,
-            {
-              id: contentId,
-              version: written.version,
-              transcriptVersion: await transcriptVersion(transcript),
-              changeId: input.changeId,
-            },
-            "content transcript",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          TranscriptWriteResult,
+          {
+            id: contentId,
+            version: written.version,
+            transcriptVersion: await transcriptVersion(transcript),
+            changeId: input.changeId,
+          },
+          "content transcript",
         );
       },
     },
@@ -368,10 +333,10 @@ export function contentRoutes(
         const input = await readBody(request, RenameInput);
         if (input.newId === contentId)
           throw new BadRequest("invalid", "newId is the item's own id.");
-        return jsonResponse(
-          checked(RenameResult, await adapter.content.rename(contentId, input), "content rename"),
-          200,
-          BASE_HEADERS,
+        return answer(
+          RenameResult,
+          await adapter.content.rename(contentId, input),
+          "content rename",
         );
       },
     },
@@ -383,10 +348,10 @@ export function contentRoutes(
         if (!adapter.content.backlinks)
           return notImplemented("This site does not list the posts that link to one.");
         if (!(await adapter.content.get(contentId))) throw new NotFoundError();
-        return jsonResponse(
-          checked(BacklinkList, { items: await adapter.content.backlinks(contentId) }, "backlinks"),
-          200,
-          BASE_HEADERS,
+        return answer(
+          BacklinkList,
+          { items: await adapter.content.backlinks(contentId) },
+          "backlinks",
         );
       },
     },
@@ -397,11 +362,7 @@ export function contentRoutes(
         const contentId = id(m);
         if (!hasContentTrash(adapter)) return notImplemented("This site has no content trash.");
         const input = await readBody(request, ContentTrashInput);
-        return jsonResponse(
-          checked(WriteResult, await adapter.content[op]!(contentId, input), `content ${op}`),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(WriteResult, await adapter.content[op]!(contentId, input), `content ${op}`);
       },
     })),
     {
@@ -425,11 +386,7 @@ export function contentRoutes(
           before,
           after,
         );
-        return jsonResponse(
-          checked(Diff, { id: contentId, from: query.from, to, patch }, "diff"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(Diff, { id: contentId, from: query.from, to, patch }, "diff");
       },
     },
     {

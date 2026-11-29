@@ -1,6 +1,5 @@
-// Where a D1 site keeps the updates scheduled on its live items: one table beside the site's own content
-// table, so each D1 site's `schedules` adapter is a few lines over this instead of its own copy. A site that keeps its
-// content elsewhere (dustinedwards.info keeps files in git) implements `SchedulesAdapter` its own way.
+// Where a D1 site keeps the updates scheduled on its live items: one table beside the site's own content table. A
+// site that keeps its content elsewhere implements `SchedulesAdapter` its own way.
 //
 // The writes return statements, not results, so the site runs each in one `db.batch` with its own row's version move:
 // the update and the item's version change together or not at all.

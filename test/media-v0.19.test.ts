@@ -3,14 +3,11 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { createSiteClient, SiteApiError } from "../src/client.js";
+import { SiteApiError } from "../src/client.js";
 import { memoryAdapter, type MemoryAdapterOptions } from "../src/testing.js";
-import { KEY, ORIGIN, png, req, site, withDns } from "./helpers.js";
+import { png, req, site, withDns, siteWithClient } from "./helpers.js";
 
-function setup(options: MemoryAdapterOptions = {}) {
-  const s = site(memoryAdapter(options));
-  return { ...s, client: createSiteClient({ baseUrl: ORIGIN, key: KEY, fetch: s.fetch }) };
-}
+const setup = (options: MemoryAdapterOptions = {}) => siteWithClient(memoryAdapter(options));
 
 const refusal = (promise: Promise<unknown>) =>
   promise.then(

@@ -1,8 +1,10 @@
+import { DAY } from "../server/types.js";
 import {
   NotFoundError,
   RefusedError,
   VersionConflictError,
   type MentionsAdapter,
+  offsetPage,
 } from "../adapter.js";
 import type { MentionItem, MentionStatus } from "../contract.js";
 
@@ -18,7 +20,6 @@ export function memoryMentions(options: MemoryAdapterOptions, now: () => Date) {
   const purged: string[] = [];
   let mentionCounter = 0;
   let mentionVersion = 0;
-  const DAY = 24 * 60 * 60 * 1000;
   /** Same rule as the site: only a verified mention (pending, approved, rejected) takes a decision. */
   const DECIDABLE: MentionStatus[] = ["pending", "approved", "rejected"];
 
@@ -91,13 +92,13 @@ export function memoryMentions(options: MemoryAdapterOptions, now: () => Date) {
                   Date.parse(b.receivedAt) - Date.parse(a.receivedAt) ||
                   Number(b.id) - Number(a.id),
               );
-            const start = query.cursor ? Number(query.cursor) : 0;
+            const { page, nextCursor } = offsetPage(all, query.cursor, query.limit);
             const counts = { unverified: 0, pending: 0, approved: 0, rejected: 0, failed: 0 };
             for (const m of mentionStore.values()) counts[m.status]++;
             const soon = expiring();
             return {
-              items: all.slice(start, start + query.limit),
-              nextCursor: start + query.limit < all.length ? String(start + query.limit) : null,
+              items: page,
+              nextCursor,
               counts,
               expiring: { failed: soon.failed.length, rejected: soon.rejected.length },
               ...(filters && (query.q || query.targetId)

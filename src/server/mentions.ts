@@ -1,6 +1,5 @@
 // The mentions routes, mounted only when the site's adapter has mentions.
 
-import { jsonResponse } from "@dustinedwards/site-runtime/http";
 import type { MentionsAdapter } from "../adapter.js";
 import {
   MentionDecideInput,
@@ -13,16 +12,7 @@ import {
   MentionSweepResult,
   MentionWriteResult,
 } from "../contract.js";
-import {
-  BASE_HEADERS,
-  ID,
-  checked,
-  notImplemented,
-  pathParam,
-  readBody,
-  readQuery,
-  type Route,
-} from "./http.js";
+import { answer, ID, notImplemented, pathParam, readBody, readQuery, type Route } from "./http.js";
 
 export function mentionsRoutes(mentions: MentionsAdapter): Route[] {
   const mentionId = (m: RegExpMatchArray) => pathParam(m[1], MentionId, "mention id");
@@ -33,15 +23,7 @@ export function mentionsRoutes(mentions: MentionsAdapter): Route[] {
       query: true,
       pattern: /^\/mentions$/,
       run: async (_m, url) =>
-        jsonResponse(
-          checked(
-            MentionList,
-            await mentions.list(readQuery(url, MentionListQuery)),
-            "mentions list",
-          ),
-          200,
-          BASE_HEADERS,
-        ),
+        answer(MentionList, await mentions.list(readQuery(url, MentionListQuery)), "mentions list"),
     },
     {
       method: "POST",
@@ -49,11 +31,7 @@ export function mentionsRoutes(mentions: MentionsAdapter): Route[] {
       run: async (_m, _u, request) => {
         const input = await readBody(request, MentionSweepInput);
         const removed = await mentions.sweep(input);
-        return jsonResponse(
-          checked(MentionSweepResult, { changeId: input.changeId, removed }, "mentions sweep"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MentionSweepResult, { changeId: input.changeId, removed }, "mentions sweep");
       },
     },
     {
@@ -71,14 +49,10 @@ export function mentionsRoutes(mentions: MentionsAdapter): Route[] {
         } else {
           result = await mentions.decide(id, { ...rest, decision });
         }
-        return jsonResponse(
-          checked(
-            MentionWriteResult,
-            { id, ...result, changeId: input.changeId },
-            "mention decision",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MentionWriteResult,
+          { id, ...result, changeId: input.changeId },
+          "mention decision",
         );
       },
     },
@@ -90,14 +64,10 @@ export function mentionsRoutes(mentions: MentionsAdapter): Route[] {
         const id = mentionId(m);
         const query = readQuery(url, MentionDeleteQuery);
         const result = await mentions.delete(id, query);
-        return jsonResponse(
-          checked(
-            MentionDeleteResult,
-            { id, deleted: true, changeId: query.changeId, purged: result.purged },
-            "mention delete",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MentionDeleteResult,
+          { id, deleted: true, changeId: query.changeId, purged: result.purged },
+          "mention delete",
         );
       },
     },

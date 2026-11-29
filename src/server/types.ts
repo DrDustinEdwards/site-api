@@ -66,6 +66,10 @@ export interface ScheduleRun {
 /** How long an item stays in the content trash before `runSchedules` deletes it for good. */
 export const TRASH_DAYS = 30;
 
+export const MINUTE = 60 * 1000;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
+
 /** How many schedules one pass applies at most, so a backlog drains over several passes within a Worker's limits. */
 export const SCHEDULE_BATCH_LIMIT = 50;
 

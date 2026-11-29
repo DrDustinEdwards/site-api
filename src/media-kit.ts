@@ -1,5 +1,4 @@
-// The media kit: the pieces every site's media adapter wrote for itself, once. A file's version spelled from its
-// index row's rev, a versioned write's outcome as the contract's answer or error, a fresh ArrayBuffer for R2 and the Images
+// The media kit: a file's version spelled from its index row's rev, a versioned write's outcome as the contract's answer or error, a fresh ArrayBuffer for R2 and the Images
 // binding, the AI suggester behind `suggest`, and the plain page a preview renders into.
 
 import { MODEL_IDS, structured } from "@dustinedwards/site-runtime/anthropic";

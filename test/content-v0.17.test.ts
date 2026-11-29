@@ -12,16 +12,13 @@ import {
   tombstoned,
 } from "../src/store.js";
 import { d1 } from "./d1.js";
-import { KEY, ORIGIN, allow, site } from "./helpers.js";
+import { KEY, ORIGIN, allow, siteWithClient } from "./helpers.js";
 
-function client(adapter = memoryAdapter()) {
-  const s = site(adapter);
-  return { ...s, c: createSiteClient({ baseUrl: ORIGIN, key: KEY, fetch: s.fetch }) };
-}
+const client = siteWithClient;
 
 describe("a settable publish date", () => {
   it("publishes under a past date, re-dates a live post, refuses a future one, and answers 501 where the site cannot", async () => {
-    const { c } = client();
+    const { client: c } = client();
     const draft = await c.saveDraft("a", {
       source: "# A\n",
       expectedVersion: null,
@@ -47,7 +44,7 @@ describe("a settable publish date", () => {
 
     const without = memoryAdapter();
     delete without.content.publishedAtSettable;
-    const other = client(without).c;
+    const other = client(without).client;
     const d = await other.saveDraft("a", {
       source: "# A\n",
       expectedVersion: null,
@@ -66,7 +63,7 @@ describe("a settable publish date", () => {
 
 describe("rename", () => {
   it("moves a published post with its history and a redirect, refuses a taken id, and answers 501 where the site cannot", async () => {
-    const { c, adapter } = client();
+    const { client: c, adapter } = client();
     const a = await c.saveDraft("a", { source: "# A\n", expectedVersion: null, changeId: "c1" });
     const live = await c.publish("a", { expectedVersion: a.version, changeId: "c2" });
     const b = await c.saveDraft("b", { source: "# B\n", expectedVersion: null, changeId: "c3" });
@@ -88,7 +85,7 @@ describe("rename", () => {
         .previousPath,
     ).toBeNull();
 
-    const other = client(memoryAdapter({ contentExtras: false })).c;
+    const other = client(memoryAdapter({ contentExtras: false })).client;
     await expect(
       other.rename("a", { newId: "b", expectedVersion: "v1", changeId: "c1" }),
     ).rejects.toMatchObject({ status: 501 });
@@ -99,7 +96,7 @@ describe("the content trash", () => {
   it("takes a live post off the site, hides it from the list, restores a draft, and empties it after TRASH_DAYS", async () => {
     let time = new Date("2030-01-01T00:00:00Z");
     const adapter = memoryAdapter({ now: () => time });
-    const { c } = client(adapter);
+    const { client: c } = client(adapter);
     const a = await c.saveDraft("a", { source: "# A\n", expectedVersion: null, changeId: "c1" });
     const live = await c.publish("a", { expectedVersion: a.version, changeId: "c2" });
     const trashed = await c.trash("a", { expectedVersion: live.version, changeId: "c3" });
@@ -119,7 +116,7 @@ describe("the content trash", () => {
     expect((await api.runSchedules({ now: time })).emptied).toBe(1);
     expect(adapter.deletedContent).toEqual(["a"]);
 
-    const other = client(memoryAdapter({ contentExtras: false })).c;
+    const other = client(memoryAdapter({ contentExtras: false })).client;
     await expect(other.list({ trashed: true })).rejects.toMatchObject({ status: 501 });
     await expect(other.trash("a", { expectedVersion: "v1", changeId: "c1" })).rejects.toMatchObject(
       { status: 501 },
@@ -129,7 +126,7 @@ describe("the content trash", () => {
   // The two ways a deletion that cannot be undone could reach a post that is not old trash.
   it("never empties a trashed date it cannot read, and refuses a trash list from a site that ignored the filter", async () => {
     const adapter = memoryAdapter();
-    const { c, fetch } = client(adapter);
+    const { client: c, fetch } = client(adapter);
     const a = await c.saveDraft("a", { source: "# A\n", expectedVersion: null, changeId: "c1" });
     await c.trash("a", { expectedVersion: a.version, changeId: "c2" });
     const list = adapter.content.list.bind(adapter.content);
@@ -158,7 +155,7 @@ describe("the content trash", () => {
 
 describe("list filters", () => {
   it("filters by tag, author and published dates where the site offers them, and answers 501 for one it does not", async () => {
-    const { c } = client();
+    const { client: c } = client();
     const a = await c.saveDraft("a", {
       source: '---\ntitle: A\ntags: [news]\nauthors: ["Ada", "Grace"]\n---\nA\n',
       expectedVersion: null,
@@ -185,7 +182,7 @@ describe("list filters", () => {
     ).toEqual(["a"]);
     expect((await c.list({ author: "Ada" })).items[0]).toMatchObject({ authors: ["Ada", "Grace"] });
 
-    const other = client(memoryAdapter({ contentExtras: false })).c;
+    const other = client(memoryAdapter({ contentExtras: false })).client;
     await expect(other.list({ tag: "news" })).rejects.toMatchObject({ status: 501 });
     expect((await other.list({ trashed: false })).items).toEqual([]);
   });

@@ -15,13 +15,14 @@ import {
   type PublishHook,
 } from "../hooks.js";
 import type { HookRetry, SiteApiStore } from "../store.js";
-
-type Log = (entry: Record<string, unknown>) => void;
-
-export const MINUTE = 60 * 1000;
+import type { Log } from "./http.js";
+import { MINUTE } from "./types.js";
 
 /** How long a failed hook waits before each retry, in minutes; after the last it is given up and logged. */
 export const HOOK_BACKOFF_MINUTES = [1, 5, 30, 120, 720] as const;
+
+export const later = (now: number, minutes: number) =>
+  new Date(now + minutes * MINUTE).toISOString();
 
 /** The hook name a change's own row is kept under. No site hook can hear it: a hook's name never holds a colon. */
 export const CHANGE_ROW = "site-api:change";
@@ -58,8 +59,6 @@ export function pageChanges({
   hooks: PublishHook[];
   log: Log;
 }) {
-  const later = (now: number, minutes: number) => new Date(now + minutes * MINUTE).toISOString();
-
   async function pageOf(id: string): Promise<Page> {
     const doc = await adapter.content.get(id).catch(() => null);
     return { path: doc?.path ?? null, status: doc?.status ?? null, version: doc?.version ?? null };
@@ -96,7 +95,7 @@ export function pageChanges({
    * rename onto it, takes the tombstone away. The trash emptying itself keeps it. Throws when the store cannot.
    */
   async function keepTombstones(change: Change, after: Page | null): Promise<void> {
-    if (!store?.markGone || !store.clearGone) return;
+    if (!store) return;
     const { action, before } = change;
     if ((action === "delete" || action === "trash") && before.status === "published" && before.path)
       await store.markGone(before.path, new Date().toISOString());
@@ -148,7 +147,7 @@ export function pageChanges({
       async (hook, ok) => {
         const id = queued.get(hook.name);
         if (ok && id) await store!.dropHookRetry(id);
-        if (store?.putHookRun && event.changeId)
+        if (store && event.changeId)
           await store.putHookRun({
             changeId: event.changeId,
             hook: hook.name,

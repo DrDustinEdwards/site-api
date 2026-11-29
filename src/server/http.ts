@@ -1,6 +1,7 @@
 // What every route shares: the JSON answers, the body and query readers, the check on what an adapter
 // answers, and the contract's name and words for a failure.
 
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import type { z } from "zod";
 import { MediaInUseError, NotFoundError, RefusedError, VersionConflictError } from "../adapter.js";
 import type { ErrorBody, ErrorCode, MediaUse } from "../contract.js";
@@ -191,6 +192,11 @@ export function checked<T extends z.ZodType>(schema: T, value: unknown, what: st
   return parsed.data;
 }
 
+/** A route's JSON answer, checked against the contract first. */
+export function answer(schema: z.ZodType, value: unknown, what: string, status = 200): Response {
+  return jsonResponse(checked(schema, value, what), status, BASE_HEADERS);
+}
+
 /**
  * One route. `query` is true for a route that reads its query through readQuery, which refuses an unknown key
  * itself; on any other route, the handler refuses a query with any key before the route runs.
@@ -248,6 +254,6 @@ export function describeFailure(error: unknown, log: Log): Failure {
     log({ siteApi: "contract-breach", detail: error.message });
     return { code: "internal", message: "The site answered outside the contract." };
   }
-  log({ siteApi: "adapter-failed", error: error instanceof Error ? error.message : String(error) });
+  log({ siteApi: "adapter-failed", error: errorMessage(error) });
   return { code: "internal", message: "The site failed to answer." };
 }

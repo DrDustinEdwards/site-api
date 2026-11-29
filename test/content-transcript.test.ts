@@ -2,21 +2,18 @@
 // written from, and the item's version stays, so a draft of the post is still good after a transcript fix.
 
 import { describe, expect, it } from "vitest";
-import { createSiteClient, SiteApiError } from "../src/client.js";
+import { SiteApiError } from "../src/client.js";
 import { memoryAdapter } from "../src/testing.js";
-import { KEY, ORIGIN, site } from "./helpers.js";
+import { siteWithClient } from "./helpers.js";
 
 const VTT = (words: string) => `WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n${words}\n`;
 
-function setup(options: Parameters<typeof memoryAdapter>[0] = {}) {
-  const adapter = memoryAdapter(options);
-  const c = createSiteClient({ baseUrl: ORIGIN, key: KEY, fetch: site(adapter).fetch });
-  return { adapter, c };
-}
+const setup = (options: Parameters<typeof memoryAdapter>[0] = {}) =>
+  siteWithClient(memoryAdapter(options));
 
 describe("content transcript", () => {
   it("replaces the transcript at the version read, keeps the item's version, and refuses a stale one", async () => {
-    const { adapter, c } = setup();
+    const { adapter, client: c } = setup();
     const saved = await c.saveDraft("ep", {
       source: "---\ntitle: Ep\n---\nBody\n",
       expectedVersion: null,
@@ -54,7 +51,7 @@ describe("content transcript", () => {
   });
 
   it("refuses text that is not WebVTT before the site sees it, and answers 501 where transcripts are read only", async () => {
-    const { c } = setup();
+    const { client: c } = setup();
     await c.saveDraft("ep", { source: "# Ep\n", expectedVersion: null, changeId: "c1" });
     const notVtt = await c
       .setTranscript("ep", {
@@ -65,7 +62,7 @@ describe("content transcript", () => {
       .catch((e: unknown) => e);
     expect((notVtt as SiteApiError).status).toBe(400);
 
-    const { c: plain } = setup({ contentTranscript: false });
+    const { client: plain } = setup({ contentTranscript: false });
     await plain.saveDraft("ep", { source: "# Ep\n", expectedVersion: null, changeId: "c1" });
     const off = await plain
       .setTranscript("ep", {

@@ -2,8 +2,7 @@
 // key; anyone holding its address sees the item's current source rendered, with no key, until it expires or is revoked.
 // The site keeps only the SHA-256 of each token, so its store cannot open a link.
 
-import { jsonResponse } from "@dustinedwards/site-runtime/http";
-import { base64url } from "@dustinedwards/site-runtime/encoding";
+import { base64url, sha256Hex } from "@dustinedwards/site-runtime/encoding";
 import { NotFoundError, type SiteAdapter } from "../adapter.js";
 import {
   PREVIEW_LINK_DEFAULT_HOURS,
@@ -14,24 +13,15 @@ import {
   PreviewLinkRevokeQuery,
   PreviewLinkRevokeResult,
 } from "../contract.js";
-import { sha256Hex } from "@dustinedwards/site-runtime/encoding";
 import type { SiteApiStore } from "../store.js";
-import {
-  BASE_HEADERS,
-  BadRequest,
-  ContractBreach,
-  checked,
-  readBody,
-  readQuery,
-  type Route,
-} from "./http.js";
+import { answer, BadRequest, ContractBreach, readBody, readQuery, type Route } from "./http.js";
+import { HOUR } from "./types.js";
 
 /** Where a site serves its preview links, outside the API's prefix: `GET {origin}/preview/<token>`. */
 export const PREVIEW_LINK_PATH = "/preview/";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const LINK_ID = /^[0-9a-f]{12}$/;
-const HOUR = 60 * 60 * 1000;
 
 export function previewLinkRoutes(adapter: SiteAdapter, store: SiteApiStore): Route[] {
   return [
@@ -57,11 +47,7 @@ export function previewLinkRoutes(adapter: SiteAdapter, store: SiteApiStore): Ro
           changeId: input.changeId,
         });
         const url = new URL(`${PREVIEW_LINK_PATH}${token}`, adapter.site.origin).href;
-        return jsonResponse(
-          checked(PreviewLink, { token, url, expiresAt }, "preview link"),
-          201,
-          BASE_HEADERS,
-        );
+        return answer(PreviewLink, { token, url, expiresAt }, "preview link", 201);
       },
     },
     {
@@ -76,11 +62,7 @@ export function previewLinkRoutes(adapter: SiteAdapter, store: SiteApiStore): Ro
           createdAt: l.createdAt,
           expiresAt: l.expiresAt,
         }));
-        return jsonResponse(
-          checked(PreviewLinkList, { items }, "preview links"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(PreviewLinkList, { items }, "preview links");
       },
     },
     {
@@ -93,14 +75,10 @@ export function previewLinkRoutes(adapter: SiteAdapter, store: SiteApiStore): Ro
         const { changeId } = readQuery(url, PreviewLinkRevokeQuery);
         if (!(await store.revokePreviewLink(linkId, new Date().toISOString())))
           throw new NotFoundError("No such preview link.");
-        return jsonResponse(
-          checked(
-            PreviewLinkRevokeResult,
-            { id: linkId, revoked: true, changeId },
-            "preview link revoke",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          PreviewLinkRevokeResult,
+          { id: linkId, revoked: true, changeId },
+          "preview link revoke",
         );
       },
     },

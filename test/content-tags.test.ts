@@ -2,14 +2,11 @@
 // and a post's tags are written through their own optional route.
 
 import { describe, expect, it, vi } from "vitest";
-import { createSiteClient, SiteApiError } from "../src/client.js";
+import { SiteApiError } from "../src/client.js";
 import { memoryAdapter } from "../src/testing.js";
-import { KEY, ORIGIN, body, req, site } from "./helpers.js";
+import { body, req, site, siteWithClient } from "./helpers.js";
 
-function client(adapter = memoryAdapter()) {
-  const s = site(adapter);
-  return { ...s, adapter, client: createSiteClient({ baseUrl: ORIGIN, key: KEY, fetch: s.fetch }) };
-}
+const client = siteWithClient;
 
 async function seed(c: ReturnType<typeof client>["client"]) {
   const a = await c.saveDraft("a", {

@@ -1,8 +1,7 @@
 /**
  * Drizzle mirrors of the tables site-api creates with its own SQL, for a site whose schema drizzle-kit reads: the
  * schema re-exports these (`export { media, mediaRevisions, mediaChanges } from "@dustinedwards/site-api/drizzle"`), so
- * drizzle-kit knows each table and never writes a migration that drops or reshapes it, and no site keeps a hand copy
- * that can drift from the SQL. Times are UTC ISO text, as the SQL writes them. test/drizzle.test.ts holds each one to
+ * drizzle-kit knows each table and never writes a migration that drops or reshapes it. Times are UTC ISO text, as the SQL writes them. test/drizzle.test.ts holds each one to
  * its SQL with site-runtime's ./drizzle-check. The triggers on `media` that fill `media_changes` are the SQL's alone:
  * drizzle-kit neither knows nor drops them.
  */

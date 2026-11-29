@@ -1,9 +1,7 @@
-// The upload step every site's media adapter ran for itself, once: the checks, HEIC and HEIF to JPEG, a
-// photo's private metadata taken out, the shrink to the site's longest edge, what the picture says about itself, a file
-// name in words, the placeholder and main color, and the hashes. A site's `upload` calls prepareUpload and stores what it
-// answers. readEmbedded, stripMetadata and the PNG reader are byte work on Web APIs alone, so they run in a Worker; the
-// conversion, the shrink and the placeholder go through the Images binding.
+// The upload step a site's `upload` runs (prepareUpload). The metadata reading and stripping are byte work on Web APIs
+// alone; the conversion, the shrink and the placeholder go through the Images binding.
 
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { concatBytes, sha256Hex, toBase64, toHex } from "@dustinedwards/site-runtime/encoding";
 import { IMAGE_QUALITY, editImage, type ImagesLike } from "@dustinedwards/site-runtime/image";
 
@@ -12,6 +10,7 @@ import { MediaPlaceholder, type MediaResize, type MediaUploadLimits } from "./co
 import { ascii, checkUpload } from "./media.js";
 import { toArrayBuffer } from "./media-kit.js";
 import { u32be } from "./media-upload/bytes.js";
+import { pngChunks } from "./media-upload/containers.js";
 import { type EmbeddedFields } from "./media-upload/types.js";
 import { readEmbedded } from "./media-upload/fields.js";
 import { duplicateKey, stripMetadata } from "./media-upload/strip.js";
@@ -55,13 +54,10 @@ async function pngColor(b: Uint8Array): Promise<string | null> {
   const idat: Uint8Array[] = [];
   let palette: Uint8Array | undefined;
   let alphas: Uint8Array | undefined;
-  for (let at = 8; at + 12 <= b.length; at += 12 + u32be(b, at)) {
-    const chunk = ascii(b, at + 4, 4);
-    const data = b.subarray(at + 8, at + 8 + u32be(b, at));
-    if (chunk === "IDAT") idat.push(data);
-    else if (chunk === "PLTE") palette = data;
-    else if (chunk === "tRNS") alphas = data;
-    else if (chunk === "IEND") break;
+  for (const { type, data } of pngChunks(b)) {
+    if (type === "IDAT") idat.push(data);
+    else if (type === "PLTE") palette = data;
+    else if (type === "tRNS") alphas = data;
   }
   const row = new Uint8Array(
     await new Response(
@@ -236,10 +232,7 @@ export interface PreparedUpload {
   bytes: Uint8Array;
   /** The stored type: image/jpeg for a HEIC or HEIF upload, else the upload's. */
   contentType: string;
-  /**
-   * The name to store: a camera's or a phone's own name (IMG_0001, DSC01234, PXL_..., Screenshot ...) becomes
-   * words from the alt text, else the embedded caption, and the extension is the stored type's (.jpg for a converted HEIC).
-   */
+  /** The name to store (fileNameFor, with the alt text, else the embedded caption). */
   filename: string;
   /** The stored picture's size, as the Images binding measures it; null for a file it cannot measure. */
   width: number | null;
@@ -326,7 +319,7 @@ export async function prepareUpload(
       );
     } catch (error) {
       throw new RefusedError(
-        `Cloudflare Images could not convert the picture to JPEG, so nothing was stored (${error instanceof Error ? error.message : String(error)}).`,
+        `Cloudflare Images could not convert the picture to JPEG, so nothing was stored (${errorMessage(error)}).`,
       );
     }
     contentType = "image/jpeg";

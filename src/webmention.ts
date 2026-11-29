@@ -6,6 +6,7 @@
 // answers checked too, and every redirect checked again. Nothing here parses HTML with a DOM
 // (a Worker has HTMLRewriter, Node has neither); a small tag scanner over the text finds what it needs.
 
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { unescapeHtml } from "@dustinedwards/site-runtime/html";
 
 import type { PublishHook } from "./hooks.js";
@@ -249,7 +250,7 @@ export function webmentionHook(options: {
       await discard(response);
       say(response.ok ? "sent" : `endpoint answered ${response.status}`);
     } catch (error) {
-      say(error instanceof Error ? error.message : String(error));
+      say(errorMessage(error));
     }
   }
 
