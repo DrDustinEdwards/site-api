@@ -6,6 +6,7 @@ import {
   VersionConflictError,
   type MediaAdapter,
   type MediaReplace,
+  offsetPage,
 } from "../adapter.js";
 import { LARGE_MEDIA_BYTES, MEDIA_LENSES } from "../contract.js";
 import type {
@@ -17,9 +18,10 @@ import type {
   MediaUse,
 } from "../contract.js";
 import { kindOf, orientationOf } from "../media.js";
+import { extensionFor } from "../media-library/constants.js";
+import { slugify } from "@drdustinedwards/site-helpers/slug";
 
 import {
-  EXTENSIONS,
   MEMORY_MEDIA_LIMITS,
   measure,
   pngText,
@@ -244,11 +246,10 @@ export function memoryMedia(
                 return (sorted.dir === "asc" ? 1 : -1) * by || order.indexOf(a) - order.indexOf(b);
               });
             }
-            const start = query.cursor ? Number(query.cursor) : 0;
-            const page = all.slice(start, start + query.limit);
+            const { page, nextCursor } = offsetPage(all, query.cursor, query.limit);
             return {
               items: page,
-              nextCursor: start + query.limit < all.length ? String(start + query.limit) : null,
+              nextCursor,
               ...(lensed ? { total: all.length } : {}),
               ...(sorted ? { sorted } : {}),
               ...(extras ? { changeCursor: String(changeSeq) } : {}),
@@ -265,13 +266,8 @@ export function memoryMedia(
               : null;
           },
           async upload(input) {
-            const base =
-              input.filename
-                .replace(/\.[^.]*$/, "")
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, "-")
-                .replace(/^-+|-+$/g, "") || "file";
-            const id = `uploads/${++mediaCounter}-${base}.${EXTENSIONS[input.contentType] ?? "bin"}`;
+            const base = slugify(input.filename.replace(/\.[^.]*$/, "")) || "file";
+            const id = `uploads/${++mediaCounter}-${base}.${extensionFor(input.contentType, input.filename)}`;
             const size = (extras ? measure(input.bytes) : null) ?? { width: null, height: null };
             // Shrunk to the site's longest edge unless the upload said no. The reference adapter does not re-encode,
             // so only the measured size moves.

@@ -24,6 +24,7 @@ import { addressRefusal, OutboundRefusal } from "../../outbound.js";
 import { duplicateKey } from "../../media-upload.js";
 import type { SiteApiStore } from "../../store.js";
 import {
+  answer,
   BASE_HEADERS,
   BadRequest,
   ContractBreach,
@@ -120,11 +121,7 @@ export function mediaHelpers(
     if (media.findByHash) {
       const twin = (await media.findByHash(hash)) ?? (await sentBefore(hash));
       if (twin)
-        return jsonResponse(
-          checked(MediaUploadResult, { ...twin, duplicateOf: twin.id }, "media duplicate"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaUploadResult, { ...twin, duplicateOf: twin.id }, "media duplicate");
     }
     const uploaded = await media.upload({
       bytes,
@@ -140,17 +137,17 @@ export function mediaHelpers(
     // An import is served from the site's own storage: an address back at the source would be a hotlink.
     if (sourceUrl && (uploaded.url === sourceUrl || uploaded.downloadUrl === sourceUrl))
       throw new ContractBreach(`import of ${sourceUrl} is served from its source`);
-    const answer = checked(MediaUploadResult, uploaded, "uploaded media");
+    const stored = checked(MediaUploadResult, uploaded, "uploaded media");
     // The file is stored either way: a store that fails (a site that has not applied SITE_API_STORE_SQL_V0_21) loses only
     // this key, as the package's other bookkeeping does, and says so in the log.
     if (media.findByHash && siteStore) {
       await siteStore
-        .putUploadedMedia(hash, answer.id, new Date().toISOString())
+        .putUploadedMedia(hash, stored.id, new Date().toISOString())
         .catch((error: unknown) =>
           log({ siteApi: "media-uploads-store-failed", error: String(error) }),
         );
     }
-    return jsonResponse(answer, 201, BASE_HEADERS);
+    return jsonResponse(stored, 201, BASE_HEADERS);
   }
 
   /** The file an earlier upload with this key became, where the site still holds it (trashed or not); else null. */
@@ -185,20 +182,16 @@ export function mediaHelpers(
       throw new ContractBreach(
         `media changes: ${found.items.length + found.removed.length} answered for a limit of ${limit}`,
       );
-    return jsonResponse(
-      checked(
-        MediaList,
-        {
-          items: found.items,
-          nextCursor: null,
-          changeCursor: found.cursor,
-          removed: found.removed,
-          moreChanges: found.more,
-        },
-        "media changes",
-      ),
-      200,
-      BASE_HEADERS,
+    return answer(
+      MediaList,
+      {
+        items: found.items,
+        nextCursor: null,
+        changeCursor: found.cursor,
+        removed: found.removed,
+        moreChanges: found.more,
+      },
+      "media changes",
     );
   }
   return { uploaded, imported, held, store, sentBefore, changesSince };

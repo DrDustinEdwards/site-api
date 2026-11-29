@@ -1,9 +1,8 @@
 // What a site's pass (runSchedules) deletes from the store, each by its own age.
 import type { SiteApiStore } from "../store.js";
 import { REPLAY_DAYS } from "./replay.js";
+import { DAY, HOUR } from "./types.js";
 
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
 /** A preview link keeps its page (410 expired, 404 revoked) this long, then its row goes. */
 const PREVIEW_LINK_KEEP_DAYS = 30;
 /** When this isolate last ran the daily prunes: they scan whole tables, so once a day, not every minute's pass. */

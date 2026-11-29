@@ -20,6 +20,7 @@ import {
 } from "../../contract.js";
 import { checkUpload, kindOf } from "../../media.js";
 import {
+  answer,
   BASE_HEADERS,
   BadRequest,
   ContractBreach,
@@ -98,11 +99,7 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
           throw new BadRequest("invalid", "Only a picture has alt text to suggest.");
         const bytes = file.bytes ?? (await uploaded(request, file.contentType));
         const found = await media.suggestFile({ bytes, contentType: file.contentType });
-        return jsonResponse(
-          checked(MediaFileSuggestions, suggestionOf(found), "media file suggestions"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaFileSuggestions, suggestionOf(found), "media file suggestions");
       },
     },
     // The site's own copy of a file on the web, checked as an upload is.
@@ -135,7 +132,7 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
       run: async (m) => {
         const item = await media.get(mediaId(m));
         if (!item) throw new NotFoundError("No such media.");
-        return jsonResponse(checked(MediaDetail, item, "media"), 200, BASE_HEADERS);
+        return answer(MediaDetail, item, "media");
       },
     },
     {
@@ -146,11 +143,7 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
         const id = mediaId(m);
         const { changeId } = readQuery(url, MediaDeleteQuery);
         await media.delete(id, { changeId });
-        return jsonResponse(
-          checked(MediaDeleteResult, { id, deleted: true, changeId }, "media delete"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaDeleteResult, { id, deleted: true, changeId }, "media delete");
       },
     },
     // Writes. A site whose adapter lacks the method answers 501 whatever the body says.
@@ -170,14 +163,10 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
           decorative ? null : ((await media.get(id))?.filename ?? null),
         );
         const result = await media.setAlt(id, { ...input, alt: input.alt.trim(), decorative });
-        return jsonResponse(
-          checked(
-            MediaWriteResult,
-            { id, version: result.version, changeId: input.changeId },
-            "media alt",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaWriteResult,
+          { id, version: result.version, changeId: input.changeId },
+          "media alt",
         );
       },
     },
@@ -189,14 +178,10 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
         if (!media.setTags) return notImplemented("This site does not keep media tags.");
         const input = await readBody(request, MediaTagsInput);
         const result = await media.setTags(id, { ...input, tags: [...new Set(input.tags)].sort() });
-        return jsonResponse(
-          checked(
-            MediaWriteResult,
-            { id, version: result.version, changeId: input.changeId },
-            "media tags",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaWriteResult,
+          { id, version: result.version, changeId: input.changeId },
+          "media tags",
         );
       },
     },
@@ -212,14 +197,10 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
         // In the one spelling site-runtime's ./image writes into a crop's URL, so the stored point and the URL agree.
         const focus = input.focus === null ? null : focusOf(input.focus);
         const result = await media.setFocus(id, { ...input, focus });
-        return jsonResponse(
-          checked(
-            MediaWriteResult,
-            { id, version: result.version, changeId: input.changeId },
-            "media focus",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaWriteResult,
+          { id, version: result.version, changeId: input.changeId },
+          "media focus",
         );
       },
     },
@@ -231,14 +212,10 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
         if (!media.setCaption) return notImplemented("This site does not keep captions on files.");
         const input = await readBody(request, MediaCaptionInput);
         const result = await media.setCaption(id, input);
-        return jsonResponse(
-          checked(
-            MediaWriteResult,
-            { id, version: result.version, changeId: input.changeId },
-            "media caption",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaWriteResult,
+          { id, version: result.version, changeId: input.changeId },
+          "media caption",
         );
       },
     },

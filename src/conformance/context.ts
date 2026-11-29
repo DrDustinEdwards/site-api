@@ -19,6 +19,7 @@ export interface ConformanceContext {
   /** A JSON write to a route under the prefix, with the key. */
   send(method: string, path: string, body: unknown): Promise<Response>;
   expectStatus(response: Response, status: number, what: string): void;
+  expectError(response: Response, status: number, code: string, what: string): Promise<string>;
   expectUnknownId(
     response: Response,
     offered: boolean,

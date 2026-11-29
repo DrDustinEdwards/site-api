@@ -12,8 +12,8 @@ export async function mentionChecks(ctx: ConformanceContext): Promise<void> {
     capabilities,
     check,
     probe,
-    errorCode,
     expectStatus,
+    expectError,
     expectUnknownId,
   } = ctx;
 
@@ -33,11 +33,12 @@ export async function mentionChecks(ctx: ConformanceContext): Promise<void> {
       const list = MentionList.parse(await response.json());
       return `${list.items.length} mention(s) on the first page`;
     }
-    expectStatus(response, 501, "mentions list on a site without the group");
-    const code = await errorCode(response);
-    if (code !== "not-implemented")
-      throw new Error(`error code ${code ?? "missing"}, expected not-implemented`);
-    return "501 not-implemented";
+    return expectError(
+      response,
+      501,
+      "not-implemented",
+      "mentions list on a site without the group",
+    );
   });
 
   if (config.probeWrites !== false) {
@@ -133,10 +134,7 @@ export async function mentionChecks(ctx: ConformanceContext): Promise<void> {
             expectedVersion: STALE_VERSION,
             changeId: probe(),
           });
-          expectStatus(response, 409, "stale mention decision");
-          const code = await errorCode(response);
-          if (code !== "version-conflict")
-            throw new Error(`error code ${code ?? "missing"}, expected version-conflict`);
+          await expectError(response, 409, "version-conflict", "stale mention decision");
           // A 409 is only a refusal if nothing changed: read the mention again.
           const after = MentionList.parse(
             await (await doFetch(`${mentionPath}?limit=1`, { headers: auth })).json(),

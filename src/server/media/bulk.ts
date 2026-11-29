@@ -1,5 +1,3 @@
-import { jsonResponse } from "@dustinedwards/site-runtime/http";
-
 import {
   MAX_TRASH_EMPTY,
   MediaBulkInput,
@@ -15,11 +13,10 @@ import {
   type MediaUse,
 } from "../../contract.js";
 import {
-  BASE_HEADERS,
+  answer,
   BadRequest,
   ContractBreach,
   ID,
-  checked,
   describeFailure,
   notImplemented,
   readBody,
@@ -72,11 +69,7 @@ export function bulkRoutes(ctx: MediaRouteContext): Route[] {
             results.push({ ...failedOutcome(error, log), id, changeId });
           }
         }
-        return jsonResponse(
-          checked(MediaResizePassResult, { results }, "media resize pass"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaResizePassResult, { results }, "media resize pass");
       },
     },
     ...(["trash", "restore"] as const).map((action): Route => ({
@@ -89,14 +82,10 @@ export function bulkRoutes(ctx: MediaRouteContext): Route[] {
         const result = await (action === "trash"
           ? media.trash(id, input)
           : media.restore(id, input));
-        return jsonResponse(
-          checked(
-            MediaWriteResult,
-            { id, version: result.version, changeId: input.changeId },
-            `media ${action}`,
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaWriteResult,
+          { id, version: result.version, changeId: input.changeId },
+          `media ${action}`,
         );
       },
     })),
@@ -142,14 +131,10 @@ export function bulkRoutes(ctx: MediaRouteContext): Route[] {
             });
           }
         }
-        return jsonResponse(
-          checked(
-            MediaTrashEmptyResult,
-            { changeId: input.changeId, deleted, refused, more },
-            "media trash empty",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaTrashEmptyResult,
+          { changeId: input.changeId, deleted, refused, more },
+          "media trash empty",
         );
       },
     },
@@ -172,11 +157,7 @@ export function bulkRoutes(ctx: MediaRouteContext): Route[] {
         for (const item of input.items) {
           results.push(await bulkOne(media, input.op, input.tags ?? [], item, log));
         }
-        return jsonResponse(
-          checked(MediaBulkResult, { op: input.op, results }, "media bulk"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaBulkResult, { op: input.op, results }, "media bulk");
       },
     },
   ];

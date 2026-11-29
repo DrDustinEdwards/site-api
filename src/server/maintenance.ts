@@ -1,14 +1,12 @@
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { hasContentTrash, type SiteAdapter } from "../adapter.js";
 import { Timestamp } from "../contract/base.js";
 import type { ContentSummary } from "../contract.js";
-import type { PublishEvent, PublishHook } from "../hooks.js";
+import { hookError, type PublishEvent, type PublishHook } from "../hooks.js";
 import type { HookRetry, SiteApiStore } from "../store.js";
-import { CHANGE_ROW, HOOK_BACKOFF_MINUTES, MINUTE } from "./changes.js";
-import { TRASH_DAYS } from "./types.js";
-
-type Log = (entry: Record<string, unknown>) => void;
-
-const DAY = 24 * 60 * 60 * 1000;
+import { CHANGE_ROW, HOOK_BACKOFF_MINUTES, later } from "./changes.js";
+import type { Log } from "./http.js";
+import { DAY, TRASH_DAYS } from "./types.js";
 
 // Each kept row is run again when due: a change a dying Worker left is finished (`resolve`), and a queued or failed
 // hook is run on its own until it works or has been tried after every backoff.
@@ -37,15 +35,9 @@ export async function retryHooks(
       }
       retried++;
       const hook = hooks.find((h) => h.name === retry.hook);
-      let error: string | null = hook ? null : "the site no longer has this hook";
-      if (hook) {
-        try {
-          if ((await hook.run(JSON.parse(retry.event) as PublishEvent)) === false)
-            error = "the hook reported a failure";
-        } catch (thrown) {
-          error = thrown instanceof Error ? thrown.message : String(thrown);
-        }
-      }
+      const error = hook
+        ? await hookError(hook, JSON.parse(retry.event) as PublishEvent)
+        : "the site no longer has this hook";
       const wait = HOOK_BACKOFF_MINUTES[retry.attempts];
       if (error === null || wait === undefined || !hook) {
         if (error !== null)
@@ -55,7 +47,7 @@ export async function retryHooks(
         await store.putHookRetry({
           ...retry,
           attempts: retry.attempts + 1,
-          nextAt: new Date(now.getTime() + wait * MINUTE).toISOString(),
+          nextAt: later(now.getTime(), wait),
           lastError: error,
         });
       }
@@ -108,7 +100,7 @@ export async function emptyTrash(
         log({
           siteApi: "trash-empty-failed",
           id: item.id,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         });
       }
     }

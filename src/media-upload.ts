@@ -4,6 +4,7 @@
 // answers. readEmbedded, stripMetadata and the PNG reader are byte work on Web APIs alone, so they run in a Worker; the
 // conversion, the shrink and the placeholder go through the Images binding.
 
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { concatBytes, sha256Hex, toBase64, toHex } from "@dustinedwards/site-runtime/encoding";
 import { IMAGE_QUALITY, editImage, type ImagesLike } from "@dustinedwards/site-runtime/image";
 
@@ -12,6 +13,7 @@ import { MediaPlaceholder, type MediaResize, type MediaUploadLimits } from "./co
 import { ascii, checkUpload } from "./media.js";
 import { toArrayBuffer } from "./media-kit.js";
 import { u32be } from "./media-upload/bytes.js";
+import { pngChunks } from "./media-upload/containers.js";
 import { type EmbeddedFields } from "./media-upload/types.js";
 import { readEmbedded } from "./media-upload/fields.js";
 import { duplicateKey, stripMetadata } from "./media-upload/strip.js";
@@ -55,13 +57,10 @@ async function pngColor(b: Uint8Array): Promise<string | null> {
   const idat: Uint8Array[] = [];
   let palette: Uint8Array | undefined;
   let alphas: Uint8Array | undefined;
-  for (let at = 8; at + 12 <= b.length; at += 12 + u32be(b, at)) {
-    const chunk = ascii(b, at + 4, 4);
-    const data = b.subarray(at + 8, at + 8 + u32be(b, at));
-    if (chunk === "IDAT") idat.push(data);
-    else if (chunk === "PLTE") palette = data;
-    else if (chunk === "tRNS") alphas = data;
-    else if (chunk === "IEND") break;
+  for (const { type, data } of pngChunks(b)) {
+    if (type === "IDAT") idat.push(data);
+    else if (type === "PLTE") palette = data;
+    else if (type === "tRNS") alphas = data;
   }
   const row = new Uint8Array(
     await new Response(
@@ -326,7 +325,7 @@ export async function prepareUpload(
       );
     } catch (error) {
       throw new RefusedError(
-        `Cloudflare Images could not convert the picture to JPEG, so nothing was stored (${error instanceof Error ? error.message : String(error)}).`,
+        `Cloudflare Images could not convert the picture to JPEG, so nothing was stored (${errorMessage(error)}).`,
       );
     }
     contentType = "image/jpeg";

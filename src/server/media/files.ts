@@ -1,4 +1,4 @@
-import { mediaType, jsonResponse } from "@dustinedwards/site-runtime/http";
+import { mediaType } from "@dustinedwards/site-runtime/http";
 
 import { NotFoundError, RefusedError } from "../../adapter.js";
 import {
@@ -15,11 +15,10 @@ import {
 import { checkUpload, kindOf, readUpload, turnsSize } from "../../media.js";
 import { stripMetadata } from "../../media-upload.js";
 import {
-  BASE_HEADERS,
+  answer,
   BadRequest,
   ContractBreach,
   ID,
-  checked,
   notImplemented,
   readBody,
   readQuery,
@@ -68,14 +67,10 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
           throw new ContractBreach(
             `replace moved ${id} to ${item.id} at ${item.url}; a replace keeps the id and the address`,
           );
-        return jsonResponse(
-          checked(
-            MediaReplaceResult,
-            { ...item, changeId: query.changeId, sizesNeedPurge },
-            "media replace",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaReplaceResult,
+          { ...item, changeId: query.changeId, sizesNeedPurge },
+          "media replace",
         );
       },
     },
@@ -94,14 +89,10 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
           license: input.license.trim(),
           ...(input.copyright !== undefined ? { copyright: input.copyright.trim() } : {}),
         });
-        return jsonResponse(
-          checked(
-            MediaWriteResult,
-            { id, version: result.version, changeId: input.changeId },
-            "media credit",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaWriteResult,
+          { id, version: result.version, changeId: input.changeId },
+          "media credit",
         );
       },
     },
@@ -125,14 +116,10 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
             `transform of ${id} answered ${item.id} at ${item.url}; ${asNewFile ? "a new file has a new id" : "in place keeps the id and the address"}`,
           );
         }
-        return jsonResponse(
-          checked(
-            MediaTransformResult,
-            { ...item, changeId: input.changeId, sizesNeedPurge, asNewFile },
-            "media transform",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaTransformResult,
+          { ...item, changeId: input.changeId, sizesNeedPurge, asNewFile },
+          "media transform",
         );
       },
     },
@@ -145,11 +132,7 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
           return notImplemented("This site does not keep a file's earlier versions.");
         const revisions = await media.history(id);
         if (!revisions) throw new NotFoundError("No such media.");
-        return jsonResponse(
-          checked(MediaHistory, { id, revisions }, "media history"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaHistory, { id, revisions }, "media history");
       },
     },
     {
@@ -177,14 +160,10 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
           throw new ContractBreach(
             `revert moved ${id} to ${item.id} at ${item.url}; a revert keeps the id and the address`,
           );
-        return jsonResponse(
-          checked(
-            MediaTransformResult,
-            { ...item, changeId: input.changeId, sizesNeedPurge, asNewFile: false },
-            "media revert",
-          ),
-          200,
-          BASE_HEADERS,
+        return answer(
+          MediaTransformResult,
+          { ...item, changeId: input.changeId, sizesNeedPurge, asNewFile: false },
+          "media revert",
         );
       },
     },
@@ -196,11 +175,7 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
         if (!media.suggest) return notImplemented("This site does not suggest tags or alt text.");
         const found = await media.suggest(id);
         if (!found) throw new NotFoundError("No such media.");
-        return jsonResponse(
-          checked(MediaSuggestions, { id, ...suggestionOf(found) }, "media suggestions"),
-          200,
-          BASE_HEADERS,
-        );
+        return answer(MediaSuggestions, { id, ...suggestionOf(found) }, "media suggestions");
       },
     },
   ];

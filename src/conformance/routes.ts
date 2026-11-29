@@ -16,6 +16,7 @@ export async function routeChecks(ctx: ConformanceContext): Promise<void> {
     errorCode,
     send,
     expectStatus,
+    expectError,
     expectUnknownId,
   } = ctx;
 
@@ -30,11 +31,7 @@ export async function routeChecks(ctx: ConformanceContext): Promise<void> {
       if (rows.length > 5) throw new Error(`${rows.length} rows for a limit of 5`);
       return `${rows.length} missing path(s) in 7 days`;
     }
-    expectStatus(response, 501, "not-found report on a site without it");
-    const code = await errorCode(response);
-    if (code !== "not-implemented")
-      throw new Error(`error code ${code ?? "missing"}, expected not-implemented`);
-    return "501 not-implemented";
+    return expectError(response, 501, "not-implemented", "not-found report on a site without it");
   });
 
   if (hasNotFound) {

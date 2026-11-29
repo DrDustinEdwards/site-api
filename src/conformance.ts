@@ -3,6 +3,7 @@
 // by it. The one exception is opt-in (probeMediaUpload): it uploads a file of its own, then deletes
 // that file and no other.
 
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import {
   ContentDoc,
   ContentList,
@@ -92,7 +93,7 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
     try {
       result = { name, ok: true, detail: await run() };
     } catch (error) {
-      result = { name, ok: false, detail: error instanceof Error ? error.message : String(error) };
+      result = { name, ok: false, detail: errorMessage(error) };
     }
     checks.push(result);
     probes.push({ ...result });
@@ -111,6 +112,19 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
   function expectStatus(response: Response, status: number, what: string) {
     if (response.status !== status)
       throw new Error(`${what}: expected ${status}, got ${response.status}`);
+  }
+
+  /** The error answer a refusal must be: this status and this contract code. */
+  async function expectError(
+    response: Response,
+    status: number,
+    code: string,
+    what: string,
+  ): Promise<string> {
+    expectStatus(response, status, what);
+    const got = await errorCode(response);
+    if (got !== code) throw new Error(`error code ${got ?? "missing"}, expected ${code}`);
+    return `${status} ${code}`;
   }
 
   const send = (method: string, path: string, body: unknown) =>
@@ -135,11 +149,9 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
     whenOffered: string,
     whenNot: string,
   ): Promise<string> {
-    expectStatus(response, offered ? 404 : 501, offered ? whenOffered : whenNot);
-    const code = await errorCode(response);
-    const expected = offered ? "not-found" : "not-implemented";
-    if (code !== expected) throw new Error(`error code ${code ?? "missing"}, expected ${expected}`);
-    return offered ? "404 not-found" : "501 not-implemented";
+    return offered
+      ? expectError(response, 404, "not-found", whenOffered)
+      : expectError(response, 501, "not-implemented", whenNot);
   }
 
   let meta: MetaType | null = null;
@@ -182,11 +194,7 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
 
   await check("unknown route: refused", async () => {
     const response = await doFetch(`${origin}${PREFIX}/no-such-route`, { headers: auth });
-    expectStatus(response, 404, "unknown route");
-    const code = await errorCode(response);
-    if (code !== "not-found")
-      throw new Error(`error code ${code ?? "missing"}, expected not-found`);
-    return "404 not-found";
+    return expectError(response, 404, "not-found", "unknown route");
   });
 
   await check("content list: answers in the contract's shape", async () => {
@@ -203,11 +211,7 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
         expectedVersion: STALE_VERSION,
         changeId: probe(),
       });
-      expectStatus(response, 409, "stale write");
-      const code = await errorCode(response);
-      if (code !== "version-conflict")
-        throw new Error(`error code ${code ?? "missing"}, expected version-conflict`);
-      return "409 version-conflict";
+      return expectError(response, 409, "version-conflict", "stale write");
     });
   }
 
@@ -218,11 +222,7 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
       `${origin}${PREFIX}/content/${PROBE_ID}/revisions/${STALE_VERSION}`,
       { headers: auth },
     );
-    expectStatus(response, 404, "unknown revision");
-    const code = await errorCode(response);
-    if (code !== "not-found")
-      throw new Error(`error code ${code ?? "missing"}, expected not-found`);
-    return "404 not-found";
+    return expectError(response, 404, "not-found", "unknown revision");
   });
 
   await check("revision source: the newest revision of the first item opens", async () => {
@@ -375,6 +375,7 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
     probe,
     errorCode,
     expectStatus,
+    expectError,
     expectUnknownId,
     send,
   };

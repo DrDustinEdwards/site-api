@@ -150,7 +150,7 @@ function fromTiff(tiff: Uint8Array): Facts {
   if (!read) return {};
   const value = (entries: Entry[], tag: number, max: number) => {
     const entry = entries.find((e) => e.tag === tag && e.type === 2);
-    return entry ? text(new TextDecoder().decode(entry.value), max) : undefined;
+    return entry ? text(utf8(entry.value), max) : undefined;
   };
   return {
     creator: value(read.ifd0, TAGS.artist, 300),
