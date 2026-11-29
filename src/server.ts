@@ -58,6 +58,7 @@ export { PREVIEW_LINK_PATH } from "./server/preview-links.js";
 
 export type {
   RateLimiter,
+  RateLimitBinding,
   SiteApiSecrets,
   SiteApiConfig,
   ScheduleRun,
@@ -106,8 +107,15 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
   const { adapter, limiter } = config;
   const log = config.log ?? siteApiLog;
   // One use of the limit; a counter that is missing or failing refuses (fails closed).
-  const spend = (key: string) =>
-    limit(limiter, `carrel:${key}`, CARREL_LIMIT, { onUnavailable: "refuse" });
+  const spend = async (key: string): Promise<{ status: string; detail?: string }> => {
+    if (!limiter || !("limit" in limiter))
+      return limit(limiter, `carrel:${key}`, CARREL_LIMIT, { onUnavailable: "refuse" });
+    try {
+      return { status: (await limiter.limit({ key })).success ? "ok" : "limited" };
+    } catch (error) {
+      return { status: "unavailable", detail: String(error) };
+    }
+  };
   const { media, mentions, insight } = adapter;
   const { store } = config;
 
