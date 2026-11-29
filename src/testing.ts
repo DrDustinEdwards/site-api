@@ -1,6 +1,7 @@
 // A reference adapter held in memory: what a conforming site does, small enough to read in one
 // sitting. Carrel's tests run against it, and the conformance suite is proven on it.
 
+import { escapeHtml } from "@dustinedwards/site-runtime/html";
 import { type SiteAdapter } from "./adapter.js";
 import type { MentionItem } from "./contract.js";
 import type { RateLimiter } from "./server/types.js";
@@ -78,8 +79,7 @@ export function memoryAdapter(options: MemoryAdapterOptions = {}): SiteAdapter &
     preview: {
       async render(input) {
         const title = titleOf(input.source, input.id ?? "preview");
-        const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-        return `<!doctype html><html><head><title>${escape(title)}</title></head><body><pre>${escape(input.source)}</pre></body></html>`;
+        return `<!doctype html><html><head><title>${escapeHtml(title)}</title></head><body><pre>${escapeHtml(input.source)}</pre></body></html>`;
       },
     },
   };
