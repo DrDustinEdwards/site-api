@@ -101,6 +101,6 @@ describe("client round trip", () => {
     const { client: c } = client();
     const html = await c.preview({ source: "---\ntitle: <Draft>\n---\nBody\n" });
     expect(html).toMatch(/^<!doctype html>/);
-    expect(html).toContain("&#60;Draft&#62;");
+    expect(html).toContain("&lt;Draft&gt;");
   });
 });
