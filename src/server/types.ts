@@ -17,14 +17,6 @@ export interface RateLimiter {
 }
 
 /**
- * Cloudflare's approximate `ratelimit` binding, still taken while the sites move to their RateLimiter: the release's
- * consumer check fails a release that breaks them. Removed once none passes one.
- */
-export interface RateLimitBinding {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
-/**
  * The secrets a site holds for the API, for its Env: `CARREL_SITE_KEY`, set with `wrangler secret put
  * CARREL_SITE_KEY` and passed to `createSiteApi` as `key`.
  */
@@ -36,7 +28,7 @@ export interface SiteApiConfig {
   adapter: SiteAdapter;
   /** The site's Carrel key, from its secrets. Shorter than 32 characters refuses every request. */
   key: string | undefined;
-  limiter: RateLimiter | RateLimitBinding;
+  limiter: RateLimiter;
   /** Where refusals and adapter failures are logged. Defaults to `siteApiLog`: site-runtime's scrubbed logger, a refused request named in the OWASP vocabulary. */
   log?: (entry: Record<string, unknown>) => void;
   /**
