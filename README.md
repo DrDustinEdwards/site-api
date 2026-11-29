@@ -24,7 +24,7 @@ import { createSiteApi } from "@dustinedwards/site-api";
 const api = createSiteApi({
   adapter: mySiteAdapter(env), // the site's own storage and render
   key: env.CARREL_SITE_KEY, // wrangler secret put CARREL_SITE_KEY
-  limiter: env.CARREL_RATE_LIMIT, // a Workers `ratelimit` binding
+  limiter: env.RATE_LIMITER, // the site's RateLimiter Durable Object (site-runtime)
 });
 
 if (api.matches(request)) return api.handle(request, ctx);
@@ -75,20 +75,12 @@ The guard runs in this order: prefix, key check, rate limit, key refusal, route.
 
 - **Prefix.** A request outside `/api/carrel/v1` is never served, whatever key it carries.
 - **Key.** A bearer key, compared in constant time by SHA-256 digest. A site key shorter than 32 characters refuses every request.
-- **Rate limit.** A request with the key is counted under the key holder (`site-key`); one without it under its address (`ip:<address>`), and is refused only after the limit. A Worker's subrequest from another Cloudflare zone arrives with the same `CF-Connecting-IP` for every Worker, `2a06:98c0:3600::103` ([Cloudflare HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip-in-worker-subrequests)), so an address key would let any Worker spend Carrel's limit; the [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#best-practices) advises an API key over an IP. A limiter that throws fails closed.
+- **Rate limit.** A request with the key is counted under the key holder (`site-key`); one without it under its address (`ip:<address>`), and is refused only after the limit. A Worker's subrequest from another Cloudflare zone arrives with the same `CF-Connecting-IP` for every Worker, `2a06:98c0:3600::103` ([Cloudflare HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip-in-worker-subrequests)), so an address key would let any Worker spend Carrel's limit; the [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#best-practices) advises an API key over an IP. The limit is 120 a minute per key, counted exactly on the site's RateLimiter Durable Object under a `carrel:` prefix. A missing or failing counter fails closed.
 - **Route.** An unknown route is refused. A caller without the key cannot tell which routes exist.
 
 The key reaches only this prefix. It cannot deploy, configure, manage users or touch code.
 
-A `ratelimit` binding in `wrangler.jsonc`:
-
-```jsonc
-"ratelimits": [
-  { "name": "CARREL_RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }
-]
-```
-
-Each site must use its own `namespace_id`, never one another site uses. Sites in one account that share a namespace share its counters, so traffic to one site would spend another's limit.
+`limiter` is the site's RateLimiter Durable Object namespace, the one its other limits use (site-runtime's `./rate-limit/durable-object`, exported by the Worker and bound in `wrangler.jsonc`). Not a Workers `ratelimit` binding: Cloudflare documents it as approximate and per location, and it let requests past when measured. Tests pass `memoryLimiter()` from `./testing`.
 
 ## The contract
 
@@ -259,7 +251,7 @@ steps: [
     standardSiteApi({
       adapter: createCarrelAdapter(env, { stylesheets: await kit.stylesheets() }),
       key: env.CARREL_SITE_KEY,
-      limiter: env.CARREL_RATE_LIMIT,
+      limiter: env.RATE_LIMITER,
       db: env.DB,
       indexNow: { origin: SITE_URL, key: INDEXNOW_KEY },
     }),

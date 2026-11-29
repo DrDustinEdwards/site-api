@@ -1,11 +1,10 @@
+import type { limit } from "@dustinedwards/site-runtime/rate-limit";
 import type { DueSchedule, SiteAdapter } from "../adapter.js";
 import type { PublishHook } from "../hooks.js";
 import type { SiteApiStore } from "../store.js";
 
-/** The shape of Cloudflare's `ratelimit` binding, so a site passes its binding straight in. */
-export interface RateLimiter {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
+/** The site's RateLimiter Durable Object namespace (site-runtime ./rate-limit/durable-object), which counts exactly. */
+export type RateLimiter = NonNullable<Parameters<typeof limit>[0]>;
 
 /**
  * The secrets a site holds for the API, for its Env: `CARREL_SITE_KEY`, set with `wrangler secret put

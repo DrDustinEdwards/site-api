@@ -6,6 +6,7 @@
 import { clientIp, jsonResponse } from "@dustinedwards/site-runtime/http";
 import { safeEqual } from "@dustinedwards/site-runtime/compare";
 import { isDatabaseDown } from "@dustinedwards/site-runtime/log";
+import { limit } from "@dustinedwards/site-runtime/rate-limit";
 
 import type { DueSchedule } from "./adapter.js";
 import { PREFIX } from "./contract.js";
@@ -98,9 +99,15 @@ function bearer(request: Request): string | null {
   return match ? match[1]! : null;
 }
 
+/** Carrel's limit per key holder and per address without the key, on the site's RateLimiter. */
+const CARREL_LIMIT = [{ limit: 120, windowSeconds: 60 }];
+
 export function createSiteApi(config: SiteApiConfig): SiteApi {
   const { adapter, limiter } = config;
   const log = config.log ?? siteApiLog;
+  // One use of the limit; a counter that is missing or failing refuses (fails closed).
+  const spend = (key: string) =>
+    limit(limiter, `carrel:${key}`, CARREL_LIMIT, { onUnavailable: "refuse" });
   const { media, mentions, insight } = adapter;
   const { store } = config;
 
@@ -234,14 +241,13 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
       expected.length >= MIN_KEY_LENGTH &&
       presented !== null &&
       (await safeEqual(presented, expected));
-    try {
-      const key = holdsKey ? "site-key" : `ip:${clientIp(request)}`;
-      if (!(await limiter.limit({ key })).success) {
-        log({ siteApi: "refused", reason: "rate-limited" });
-        return fail("rate-limited", "Too many requests.");
-      }
-    } catch (error) {
-      log({ siteApi: "refused", reason: "limiter-failed", error: String(error) });
+    const verdict = await spend(holdsKey ? "site-key" : `ip:${clientIp(request)}`);
+    if (verdict.status === "limited") {
+      log({ siteApi: "refused", reason: "rate-limited" });
+      return fail("rate-limited", "Too many requests.");
+    }
+    if (verdict.status === "unavailable") {
+      log({ siteApi: "refused", reason: "limiter-failed", error: verdict.detail });
       return fail("unavailable", "The site API is unavailable.");
     }
 
@@ -364,7 +370,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
 
   async function servePreview(request: Request): Promise<Response> {
     try {
-      if (!(await limiter.limit({ key: `ip:${clientIp(request)}` })).success)
+      if ((await spend(`ip:${clientIp(request)}`)).status !== "ok")
         return page(429, "Too many requests.");
       const answer = await servePreviewLink(adapter, store, new URL(request.url).pathname);
       return request.method === "HEAD"
