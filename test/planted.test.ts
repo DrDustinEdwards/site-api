@@ -2,7 +2,7 @@
 // adapter never ran, so a refusal cannot come from the site's own code by accident.
 
 import { describe, expect, it, vi } from "vitest";
-import { memoryAdapter } from "../src/testing.js";
+import { memoryAdapter, memoryLimiter } from "../src/testing.js";
 import { KEY, body, req, site } from "./helpers.js";
 
 function spied() {
@@ -216,7 +216,7 @@ describe("PLANT: an unknown route", () => {
 describe("rate limit", () => {
   it("refuses before any route runs when the limiter says no", async () => {
     const { adapter, calls } = spied();
-    const { api } = site(adapter, { limiter: { limit: async () => ({ success: false }) } });
+    const { api } = site(adapter, { limiter: memoryLimiter(() => false) });
     const response = await api.handle(req("/api/carrel/v1/content"));
     expect(response.status).toBe(429);
     expect(calls).not.toHaveBeenCalled();
@@ -224,11 +224,9 @@ describe("rate limit", () => {
 
   it("fails closed when the limiter throws", async () => {
     const { api } = site(memoryAdapter(), {
-      limiter: {
-        limit: async () => {
-          throw new Error("binding missing");
-        },
-      },
+      limiter: memoryLimiter(() => {
+        throw new Error("binding missing");
+      }),
     });
     expect((await api.handle(req("/api/carrel/v1/meta"))).status).toBe(503);
   });
@@ -238,12 +236,10 @@ describe("rate limit", () => {
   it("counts the key holder apart from its address, and a caller without the key by its address", async () => {
     const keys: string[] = [];
     const { api } = site(memoryAdapter(), {
-      limiter: {
-        limit: async ({ key }) => {
-          keys.push(key);
-          return { success: true };
-        },
-      },
+      limiter: memoryLimiter((key) => {
+        keys.push(key);
+        return true;
+      }),
     });
     const from = { "cf-connecting-ip": "2a06:98c0:3600::103" };
     await api.handle(req("/api/carrel/v1/meta", { headers: from }));
@@ -255,7 +251,7 @@ describe("rate limit", () => {
         key: null,
       }),
     );
-    expect(keys).toEqual(["site-key", ...Array(3).fill("ip:2a06-98c0-3600-0/64")]);
+    expect(keys).toEqual(["carrel:site-key", ...Array(3).fill("carrel:ip:2a06-98c0-3600-0/64")]);
   });
 });
 

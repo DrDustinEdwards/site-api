@@ -8,6 +8,7 @@ import { toHex } from "@dustinedwards/site-runtime/encoding";
 import type { SiteAdapter } from "./adapter.js";
 import { createSiteClient, type SiteClient } from "./client.js";
 import { createSiteApi } from "./server.js";
+import { memoryLimiter } from "./testing.js";
 
 export interface LocalClientOptions {
   /** Where adapter failures and contract breaches are logged. Defaults to console, as createSiteApi does. */
@@ -25,7 +26,7 @@ export function localClient(adapter: SiteAdapter, options: LocalClientOptions = 
     adapter,
     key,
     // One person in their own admin is not a burst from the internet; the site's own sign-in guards this door.
-    limiter: { limit: async () => ({ success: true }) },
+    limiter: memoryLimiter(),
     ...(options.log ? { log: options.log } : {}),
   });
   const handle = (async (input: RequestInfo | URL, init?: RequestInit) =>

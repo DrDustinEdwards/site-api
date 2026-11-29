@@ -2,9 +2,18 @@ import type { DueSchedule, SiteAdapter } from "../adapter.js";
 import type { PublishHook } from "../hooks.js";
 import type { SiteApiStore } from "../store.js";
 
-/** The shape of Cloudflare's `ratelimit` binding, so a site passes its binding straight in. */
+/** The site's RateLimiter Durable Object namespace (site-runtime ./rate-limit/durable-object), which counts exactly. */
 export interface RateLimiter {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
+  idFromName(name: string): unknown;
+  get(id: unknown): {
+    hit(rules: { limit: number; windowSeconds: number }[]): Promise<{
+      ok: boolean;
+      used: number;
+      limit: number;
+      retryAfterSeconds: number;
+      window: number;
+    }>;
+  };
 }
 
 /**

@@ -3,6 +3,7 @@
 
 import { type SiteAdapter } from "./adapter.js";
 import type { MentionItem } from "./contract.js";
+import type { RateLimiter } from "./server/types.js";
 
 import { memoryContent } from "./testing/content.js";
 import { memoryMedia } from "./testing/media.js";
@@ -81,5 +82,24 @@ export function memoryAdapter(options: MemoryAdapterOptions = {}): SiteAdapter &
         return `<!doctype html><html><head><title>${escape(title)}</title></head><body><pre>${escape(input.source)}</pre></body></html>`;
       },
     },
+  };
+}
+
+/**
+ * A RateLimiter namespace in memory for `limiter`: `allow(key)` decides each use (the key carries the package's
+ * `carrel:` prefix), and one that throws is a counter that failed. Allows every use by default.
+ */
+export function memoryLimiter(allow: (key: string) => boolean = () => true): RateLimiter {
+  return {
+    idFromName: (name: string) => name,
+    get: (name: unknown) => ({
+      hit: async (rules) => ({
+        ok: allow(String(name)),
+        used: 0,
+        limit: rules[0]?.limit ?? 0,
+        retryAfterSeconds: 60,
+        window: 0,
+      }),
+    }),
   };
 }

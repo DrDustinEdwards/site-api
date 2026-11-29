@@ -1,12 +1,12 @@
 import { expect } from "vitest";
 import { createSiteClient, SiteApiError } from "../src/client.js";
 import { createSiteApi, type RateLimiter, type SiteAdapter } from "../src/index.js";
-import { memoryAdapter } from "../src/testing.js";
+import { memoryAdapter, memoryLimiter } from "../src/testing.js";
 
 export const KEY = "k".repeat(24) + "-test-key-0123456789";
 export const ORIGIN = "https://site.example";
 
-export const allow: RateLimiter = { limit: async () => ({ success: true }) };
+export const allow: RateLimiter = memoryLimiter();
 
 /** A fetch over the package: a preview link to `servePreviewLink`, the API to `handle`, and any other path to `rest`. */
 export function mountedFetch(
