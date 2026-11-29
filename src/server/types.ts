@@ -1,10 +1,20 @@
-import type { limit } from "@dustinedwards/site-runtime/rate-limit";
 import type { DueSchedule, SiteAdapter } from "../adapter.js";
 import type { PublishHook } from "../hooks.js";
 import type { SiteApiStore } from "../store.js";
 
 /** The site's RateLimiter Durable Object namespace (site-runtime ./rate-limit/durable-object), which counts exactly. */
-export type RateLimiter = NonNullable<Parameters<typeof limit>[0]>;
+export interface RateLimiter {
+  idFromName(name: string): unknown;
+  get(id: unknown): {
+    hit(rules: { limit: number; windowSeconds: number }[]): Promise<{
+      ok: boolean;
+      used: number;
+      limit: number;
+      retryAfterSeconds: number;
+      window: number;
+    }>;
+  };
+}
 
 /**
  * The secrets a site holds for the API, for its Env: `CARREL_SITE_KEY`, set with `wrangler secret put
