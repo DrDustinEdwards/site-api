@@ -73,8 +73,8 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
-    "@drdustinedwards/site-helpers": "github:DrDustinEdwards/prelum#v0.70.1",
-    "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v0.71.0",
+    "@drdustinedwards/site-helpers": "github:DrDustinEdwards/prelum#v0.70.2",
+    "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v0.72.0",
     "@dustinedwards/site-runtime": "github:DrDustinEdwards/site-runtime#v0.188.0",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
