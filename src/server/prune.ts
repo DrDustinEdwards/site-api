@@ -1,4 +1,4 @@
-// What a site's pass (runMaintenance) deletes from the store, each by its own age.
+// What a site's pass (runSchedules) deletes from the store, each by its own age.
 import type { SiteApiStore } from "../store.js";
 import { REPLAY_DAYS } from "./replay.js";
 import { DAY, HOUR } from "./types.js";

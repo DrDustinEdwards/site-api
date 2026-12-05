@@ -104,7 +104,7 @@ describe("replay", () => {
     expect(await claim(new Date(Date.now() - 10 * 60 * 1000))).toBeNull();
     expect((await send("/content/a/draft", { method: "PUT", ...save })).status).toBe(200);
 
-    await api.runMaintenance({ now: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000) });
+    await api.runSchedules({ now: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000) });
     expect((await send("/content/a/draft", { method: "PUT", ...save })).status).toBe(409);
   });
 

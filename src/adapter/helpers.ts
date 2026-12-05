@@ -56,6 +56,7 @@ export function capabilitiesOf(
     ...(adapter.media?.suggestFile ? { mediaUploadSuggestions: true } : {}),
     ...(adapter.mentions ? { mentions: true } : {}),
     ...(adapter.mentions?.reset ? { mentionReset: true } : {}),
+    ...(adapter.schedules ? { scheduledUpdates: true } : {}),
     ...(options.store
       ? { replay: true, previewLinks: true, previewLinkHours: { max: PREVIEW_LINK_MAX_HOURS } }
       : {}),
@@ -80,6 +81,11 @@ export function contentFiltersOf(adapter: SiteAdapter): ContentFilter[] {
   const offered = new Set<ContentFilter>(adapter.content.filters ?? []);
   if (hasContentTrash(adapter)) offered.add("trashed");
   return CONTENT_FILTERS.filter((f) => offered.has(f));
+}
+
+/** UTC ISO text, so every stored time compares as text and a time written with an offset matches itself. */
+export function utc(time: string | Date): string {
+  return new Date(time).toISOString();
 }
 
 /**

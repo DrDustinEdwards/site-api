@@ -30,6 +30,10 @@
       "types": "./dist/frontmatter.d.ts",
       "default": "./dist/frontmatter.js"
     },
+    "./schedules": {
+      "types": "./dist/schedules.d.ts",
+      "default": "./dist/schedules.js"
+    },
     "./drizzle": {
       "types": "./dist/drizzle.d.ts",
       "default": "./dist/drizzle.js"

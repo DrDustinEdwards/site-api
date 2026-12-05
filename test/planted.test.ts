@@ -105,11 +105,12 @@ describe("PLANT: a stale expectedVersion", () => {
     expect(refusal.currentVersion).not.toBe(version);
   });
 
-  it("refuses publish and unpublish on a stale version, and changes nothing", async () => {
+  it("refuses publish, schedule and unpublish on a stale version, and changes nothing", async () => {
     const { api, adapter } = await seeded();
     const before = structuredClone(adapter.store.get("first-post"));
     const writes: Array<[string, Record<string, unknown>]> = [
       ["publish", {}],
+      ["schedule", { publishAt: "2030-01-01T00:00:00Z" }],
       ["unpublish", {}],
     ];
     for (const [action, extra] of writes) {
