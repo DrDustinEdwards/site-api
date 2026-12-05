@@ -1,5 +1,17 @@
 # @dustinedwards/site-api
 
+## 0.53.0
+
+### Minor Changes
+
+- Look-alike code folded into one copy each. `SiteApiStore`'s tombstone, hook-run, prune and compact methods are required (every site uses `d1SiteApiStore`), and the `D1SiteApiStore` type is removed. New `offsetPage` (the page cut `orderAndPage` uses) and `hookError` (one hook's run, used by the request and the cron alike). The reference adapter reads PNGs with the upload step's own chunk reader and names files with `extensionFor` and Prelum's `slugify`.
+- Carrel holds scheduled posts (Dustin, 2026-12-05), so a site need hold none. `api.runMaintenance()` is the site cron's upkeep without schedules (prune the store, empty the trash, retry failed hooks); `content.schedule` is optional, and a schedule sent to a site without it is refused; `utc` is exported from the package root, and a summary's `publishAt` is optional (a site that holds no schedules leaves it out). The posts kit takes the host's schedules as `ContentSource.schedules` (`ScheduleStore`, `HeldSchedule`): reschedule, cancel, unpublish, trash and delete act on what the host holds. A host that passes no `schedules` gets the site's own, through its schedule routes, as before. The site-side schedule path (`runSchedules`, `./schedules`, the schedule routes, the `scheduled` status) is removed in the next release, once no site uses it.
+- `limiter` takes only the RateLimiter Durable Object namespace. The Workers `ratelimit` binding is no longer accepted, and the `RateLimitBinding` type is removed: every site passes its `RATE_LIMITER` since 0.52.0.
+
+### Patch Changes
+
+- The reference adapter's preview escapes with site-runtime's `escapeHtml` instead of a local copy.
+
 ## 0.52.0
 
 ### Minor Changes
