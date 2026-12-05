@@ -65,8 +65,14 @@ export async function applyPostIntent(
   } = run;
   const hold = await held(id);
   if (hold) return { id, ok: false, message: hold };
-  // A draft with a publish held for it is as good as live: changing it is a publish.
+  // A draft with a publish held for it is as good as live: changing it is a publish. A host that holds no schedules
+  // (the site still does, until site-api removes them) reads them from the site, as before.
   const schedule = (await source.schedules?.get(id)) ?? null;
+  const siteHeld = (doc: ContentDoc) =>
+    schedule ??
+    (doc.status === "published" && doc.scheduledUpdate
+      ? { kind: "update" as const, publishAt: doc.scheduledUpdate.publishAt }
+      : null);
   const isPublic = (doc: ContentDoc) => doc.status !== "draft" || schedule?.kind === "publish";
   switch (intent) {
     case "tag-add":
@@ -104,7 +110,7 @@ export async function applyPostIntent(
       undoIds.push(id);
       undoVersions.push(written.version);
       const note = await recordDone(source, `post-${intent}`, id, change);
-      const warning = liveSaveWarning(doc.status, schedule);
+      const warning = liveSaveWarning(doc.status, siteHeld(doc));
       return {
         id,
         ok: true,
@@ -185,11 +191,20 @@ export async function applyPostIntent(
       });
       // The update waiting on it would put it back live: it goes with the live post.
       if (schedule) await source.schedules!.cancel(id);
-      // Undo republishes, so only a post that has been public before gets one.
-      undoIds.push(id);
-      undoVersions.push(written.version);
+      // Undo republishes, so only a post that has been public before gets one: never a first publication.
+      if (doc.status === "published" && doc.publishedAt !== null) {
+        undoIds.push(id);
+        undoVersions.push(written.version);
+      } else run.notUndoable++;
       const note = await recordDone(source, "post-unpublish", id, change);
-      return { id, ok: true, message: "Unpublished; it is a draft again." + note };
+      return {
+        id,
+        ok: true,
+        message:
+          (doc.status === "scheduled"
+            ? "Unscheduled; it is a draft again."
+            : "Unpublished; it is a draft again.") + note,
+      };
     }
     case "republish": {
       const doc = await read(id, version);
@@ -215,6 +230,7 @@ export async function applyPostIntent(
     case "reschedule": {
       const doc = await read(id, version);
       const publishAt = newTime(id)!;
+      if (!source.schedules) return rescheduleOnSite(run, doc, publishAt);
       const moved = schedule ? await source.schedules!.move(id, publishAt) : null;
       if (!schedule || !moved)
         return {
@@ -229,7 +245,8 @@ export async function applyPostIntent(
       return { id, ok: true, message: `Rescheduled for ${scheduleLabel(publishAt)}.` + note };
     }
     case "cancel-schedule": {
-      await read(id, version);
+      const doc = await read(id, version);
+      if (!source.schedules) return cancelOnSite(run, doc);
       const canceled = await source.schedules!.cancel(id);
       if (!canceled) return { id, ok: true, message: "Nothing was scheduled. Not changed." };
       run.notUndoable++;
@@ -360,4 +377,69 @@ async function freeCopyId(
     if ((await orNull(source.client.get(candidate))) === null) return { id: candidate, n };
   }
   return null;
+}
+
+/**
+ * A reschedule where the site holds the schedule (a host with no `ContentSource.schedules`). Goes when site-api's
+ * schedule routes do: Carrel holds every schedule by then.
+ */
+async function rescheduleOnSite(
+  run: PostRun,
+  doc: ContentDoc,
+  publishAt: string,
+): Promise<Outcome> {
+  const { id } = doc;
+  const { client, source } = run;
+  const change = changeId();
+  let before: string;
+  let written;
+  if (doc.status === "published" && doc.scheduledUpdate) {
+    // The update keeps its own source; only its time moves.
+    const update = await client.scheduledUpdate(id);
+    before = update.publishAt;
+    written = await client.schedule(id, {
+      expectedVersion: doc.version,
+      changeId: change,
+      publishAt,
+      source: update.source,
+    });
+  } else if (doc.status === "scheduled" && doc.publishAt) {
+    before = doc.publishAt;
+    written = await client.schedule(id, {
+      expectedVersion: doc.version,
+      changeId: change,
+      publishAt,
+    });
+  } else
+    return {
+      id,
+      ok: false,
+      message: "Nothing is scheduled for this post. Schedule it from the editor.",
+    };
+  run.undoIds.push(id);
+  run.undoVersions.push(written.version);
+  run.undoTimes.push(before);
+  const note = await recordDone(source, "post-reschedule", id, change);
+  return { id, ok: true, message: `Rescheduled for ${scheduleLabel(publishAt)}.` + note };
+}
+
+/** A cancel where the site holds the schedule; goes with rescheduleOnSite. */
+async function cancelOnSite(run: PostRun, doc: ContentDoc): Promise<Outcome> {
+  const { id } = doc;
+  const { client, source, capabilities } = run;
+  const change = changeId();
+  let message: string;
+  if (doc.status === "published" && doc.scheduledUpdate) {
+    await client.cancelSchedule(id, { expectedVersion: doc.version, changeId: change });
+    message = "Canceled the scheduled update; the live post stays as it is.";
+  } else if (doc.status === "scheduled") {
+    // A site with no scheduled updates cancels a scheduled post by returning it to draft, as unpublish does.
+    if (capabilities?.scheduledUpdates === true)
+      await client.cancelSchedule(id, { expectedVersion: doc.version, changeId: change });
+    else await client.unpublish(id, { expectedVersion: doc.version, changeId: change });
+    message = "Unscheduled; it is a draft again.";
+  } else return { id, ok: true, message: "Nothing was scheduled. Not changed." };
+  run.notUndoable++;
+  const note = await recordDone(source, "post-cancel-schedule", id, change);
+  return { id, ok: true, message: message + note };
 }
