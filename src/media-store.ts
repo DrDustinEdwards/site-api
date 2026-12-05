@@ -9,7 +9,7 @@ import type {
   MediaRevisionRecord,
   MediaRecordWrite,
 } from "./media-library.js";
-import type { D1Like, D1StatementLike } from "./store.js";
+import type { D1Like, D1StatementLike } from "./d1.js";
 
 /** The D1 binding as the store uses it: a statement, and a batch that runs several in one transaction. */
 export interface D1BatchLike extends D1Like {
