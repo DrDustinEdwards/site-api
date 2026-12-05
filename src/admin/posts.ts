@@ -59,6 +59,8 @@ export async function runPostsIntent(
         ? "publish"
         : "edit";
   if (!source.can[need]) return refused(NOT_YOURS[need]);
+  if ((intent === "reschedule" || intent === "cancel-schedule") && !source.schedules)
+    return refused("Nothing is scheduled here.");
   // Rename and a preview link name one post, and a rename one new id for it.
   if ((intent === "rename" || intent === "preview-link") && texts(input, "ids").length !== 1)
     return refused("Choose one post.");
