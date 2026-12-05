@@ -1,4 +1,4 @@
-// What a content write or an applied schedule leaves behind, made durable. Before the write, the change is kept in the
+// What a content write leaves behind, made durable. Before the write, the change is kept in the
 // store (an outbox row in hook_retries under CHANGE_ROW); after it, the tombstone is kept and a row is queued for
 // each hook that hears it, and only then is the change row dropped. A Worker that dies after the write but before
 // that leaves the row, and the cron finishes it: it reads the item again, finishes the change if the item's version
@@ -39,7 +39,6 @@ export interface Change {
   id: string;
   newId?: string;
   action: PublishAction;
-  trigger: "request" | "schedule";
   changeId: string | null;
   before: Page;
   hooksKept?: boolean;
@@ -65,21 +64,18 @@ export function pageChanges({
   }
 
   // The event for one change, from the page before it and after it. A draft that was never published has no page,
-  // so its writes tell no one, except a schedule or an unschedule, which a hook naming them hears with no path. A
-  // schedule tells only of a page it put live.
+  // so its writes tell no one.
   function eventOf(change: Change, after: Page | null, request?: Request): PublishEvent | null {
     const { before, action } = change;
-    if (change.trigger === "schedule" && after?.status !== "published") return null;
     const path = after?.path ?? before.path;
-    if (!path && action !== "schedule" && action !== "unschedule") return null;
+    if (!path) return null;
     const moved =
       action === "rename" && before.path && path && before.path !== path ? before.path : null;
     return {
       action,
       id: change.newId ?? change.id,
       path,
-      url: path ? new URL(path, adapter.site.origin).href : null,
-      trigger: change.trigger,
+      url: new URL(path, adapter.site.origin).href,
       changeId: change.changeId,
       ...(request ? { request } : {}),
       ...(before.status ? { previousStatus: before.status } : {}),

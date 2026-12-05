@@ -1,4 +1,3 @@
-import { memorySchedules } from "./schedules.js";
 import {
   NotFoundError,
   RefusedError,
@@ -21,10 +20,9 @@ import {
   type WriteChanges,
 } from "./shared.js";
 
-/** The in-memory content group and its schedules: the store, the writes over it and what they leave behind. */
+/** The in-memory content group: the store, the writes over it and what they leave behind. */
 export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
   const store = new Map<string, Stored>();
-  const schedules = options.schedules !== false;
   const contentExtras = options.contentExtras !== false;
   const redirects = new Map<string, string>();
   const transcripts = new Map<string, string>();
@@ -55,7 +53,6 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
       title: titleOf(source, id),
       status: changes.status,
       path: changes.status === "published" || wasPublished ? `/blog/${id}` : null,
-      publishAt: changes.publishAt ?? null,
       publishedAt:
         changes.status === "published"
           ? (changes.redate ?? wasPublished ?? changes.publishedAt ?? at)
@@ -82,17 +79,6 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
           }
         : {}),
     };
-    // Only a live item carries an update, and a write that does not name one keeps what was waiting.
-    const pending =
-      changes.status !== "published"
-        ? undefined
-        : changes.pending === undefined
-          ? previous?.pending
-          : (changes.pending ?? undefined);
-    if (schedules)
-      doc.scheduledUpdate = pending
-        ? { publishAt: pending.publishAt, changeId: pending.changeId }
-        : null;
     const history = previous?.history ?? [];
     // The person Carrel names is the revision's author.
     history.unshift({
@@ -104,19 +90,8 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
       },
       source,
     });
-    store.set(id, {
-      doc,
-      history,
-      ...(pending ? { pending } : {}),
-      ...(changes.status === "scheduled" ? { scheduleChangeId: changeId } : {}),
-    });
-    return {
-      id,
-      version,
-      status: doc.status,
-      changeId,
-      ...(schedules ? { scheduledUpdate: doc.scheduledUpdate } : {}),
-    };
+    store.set(id, { doc, history });
+    return { id, version, status: doc.status, changeId };
   }
 
   function existing(id: string, expectedVersion: string): Stored {
@@ -157,11 +132,6 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
         path: doc.status === "published" ? doc.path : null,
       }));
   }
-
-  /** The reference schedules group: the update sits beside the live item until `apply` puts it live. */
-  const schedulesAdapter = schedules
-    ? memorySchedules({ store, now, existing, commit })
-    : undefined;
 
   const content: SiteAdapter["content"] = {
     ...(contentExtras
@@ -223,7 +193,7 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
           sorted.sort === "title"
             ? d.title.toLowerCase()
             : sorted.sort === "published"
-              ? (d.publishedAt ?? d.publishAt ?? "")
+              ? (d.publishedAt ?? "")
               : (d.updatedAt ?? "");
         all.sort(
           (a, b) =>
@@ -272,7 +242,6 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
         {
           source: input.source,
           status,
-          publishAt: previous?.doc.publishAt,
           hasDraft: status === "published",
         },
         input,
@@ -281,24 +250,13 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
     },
     async publish(id, input) {
       const previous = existing(id, input.expectedVersion);
-      // A publish now drops any update that was waiting: what goes live is this.
       const redate = input.publishedAt ? { redate: new Date(input.publishedAt).toISOString() } : {};
       return write(
         id,
         previous,
-        { source: input.source, status: "published", pending: null, hasDraft: false, ...redate },
+        { source: input.source, status: "published", hasDraft: false, ...redate },
         input,
         "Publish",
-      );
-    },
-    async schedule(id, input) {
-      const previous = existing(id, input.expectedVersion);
-      return write(
-        id,
-        previous,
-        { source: input.source, status: "scheduled", publishAt: input.publishAt },
-        input,
-        "Schedule",
       );
     },
     async unpublish(id, input) {
@@ -331,13 +289,7 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
                 "This post has no frontmatter, so it has nowhere to keep tags.",
               );
             const source = joinSource({ ...parts, front: writeTags(parts.front, input.tags) });
-            return write(
-              id,
-              previous,
-              { source, status: previous.doc.status, publishAt: previous.doc.publishAt },
-              input,
-              "Tags",
-            );
+            return write(id, previous, { source, status: previous.doc.status }, input, "Tags");
           },
         }),
     ...(contentExtras
@@ -359,7 +311,7 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
             const written = commit(
               input.newId,
               moved,
-              { status: previous.doc.status, publishAt: previous.doc.publishAt },
+              { status: previous.doc.status },
               input.changeId,
               `Rename from ${id}`,
               input.actor,
@@ -378,7 +330,7 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
             return write(
               id,
               previous,
-              { status: "draft", pending: null, trashedAt: now().toISOString() },
+              { status: "draft", trashedAt: now().toISOString() },
               input,
               "Trash",
             );
@@ -412,6 +364,5 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
     transcripts,
     deletedContent,
     content,
-    schedulesAdapter,
   };
 }

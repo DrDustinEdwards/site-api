@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { createSiteClient } from "../src/client.js";
 import { memoryAdapter } from "../src/testing.js";
-import { createSiteApi, indexNowHook, type PublishEvent, type PublishHook } from "../src/index.js";
+import { createSiteApi, type PublishHook } from "../src/index.js";
 import {
   d1SiteApiStore,
   tombstoneResponse,
@@ -111,9 +111,9 @@ describe("the content trash", () => {
 
     const api = createSiteApi({ adapter, key: KEY, limiter: allow, log: () => {} });
     time = new Date("2030-01-20T00:00:00Z");
-    expect((await api.runSchedules({ now: time })).emptied).toBe(0);
+    expect((await api.runMaintenance({ now: time })).emptied).toBe(0);
     time = new Date("2030-02-01T00:00:01Z");
-    expect((await api.runSchedules({ now: time })).emptied).toBe(1);
+    expect((await api.runMaintenance({ now: time })).emptied).toBe(1);
     expect(adapter.deletedContent).toEqual(["a"]);
 
     const other = client(memoryAdapter({ contentExtras: false })).client;
@@ -135,7 +135,7 @@ describe("the content trash", () => {
       return { ...page, items: page.items.map((i) => ({ ...i, trashedAt: "1 Oct" })) };
     };
     const api = createSiteApi({ adapter, key: KEY, limiter: allow, log: () => {} });
-    expect((await api.runSchedules({ now: new Date("2999-01-01T00:00:00Z") })).emptied).toBe(0);
+    expect((await api.runMaintenance({ now: new Date("2999-01-01T00:00:00Z") })).emptied).toBe(0);
     adapter.content.list = list;
 
     // A site that predates filters lists everything and names none.
@@ -235,38 +235,6 @@ describe("unknown fields", () => {
   });
 });
 
-describe("schedule events", () => {
-  it("tells a hook that names them of a schedule and an unschedule of a never-published post, with no page", async () => {
-    const heard: PublishEvent[] = [];
-    const announced: string[] = [];
-    const { c } = stored([
-      { name: "listener", on: ["schedule", "unschedule"], run: (e) => void heard.push(e) },
-      indexNowHook({
-        submit: async ({ urls }) => (announced.push(...urls), true),
-        key: "k",
-        origin: ORIGIN,
-      }),
-    ]);
-    const draft = await c.saveDraft("a", {
-      source: "# A\n",
-      expectedVersion: null,
-      changeId: "c1",
-    });
-    const scheduled = await c.schedule("a", {
-      expectedVersion: draft.version,
-      changeId: "c2",
-      publishAt: "2999-01-01T00:00:00Z",
-    });
-    await c.cancelSchedule("a", { expectedVersion: scheduled.version, changeId: "c3" });
-    expect(heard.map((e) => [e.action, e.path, e.url, e.status])).toEqual([
-      ["schedule", null, null, "scheduled"],
-      ["unschedule", null, null, "draft"],
-    ]);
-    // A page that was never live is never announced.
-    expect(announced).toEqual([]);
-  });
-});
-
 describe("tombstones", () => {
   it("answers 410 for a deleted or trashed live page until something is published there again, and keeps it through the trash's end", async () => {
     const { c, store, api } = stored();
@@ -288,7 +256,7 @@ describe("tombstones", () => {
     await c.delete("b", { expectedVersion: b.version, changeId: "c8" });
     expect(await store.isGone("/blog/b")).toBe(false);
 
-    // The probe's own marker is swept an hour on (the schedule run); a real tombstone is kept.
+    // The probe's own marker is swept an hour on (the maintenance pass); a real tombstone is kept.
     const p = await c.saveDraft("carrel-conformance-x", {
       source: "# P\n",
       expectedVersion: null,
@@ -300,7 +268,7 @@ describe("tombstones", () => {
     });
     await c.delete("carrel-conformance-x", { expectedVersion: pl.version, changeId: "c11" });
     expect(await store.isGone("/blog/carrel-conformance-x")).toBe(true);
-    await api.runSchedules({ now: new Date(Date.now() + 2 * 60 * 60 * 1000) });
+    await api.runMaintenance({ now: new Date(Date.now() + 2 * 60 * 60 * 1000) });
     expect(await store.isGone("/blog/carrel-conformance-x")).toBe(false);
     expect(await store.isGone("/blog/a")).toBe(true);
 

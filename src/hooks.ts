@@ -1,15 +1,14 @@
-// Publish hooks: what a site runs when a public page changes, whether a Carrel request changed it or a
-// schedule did. A hook never decides anything: the write has already happened, so a hook that fails is logged and the
+// Publish hooks: what a site runs when a Carrel request changes a public page. A hook never decides anything: the write has already happened, so a hook that fails is logged and the
 // write stands.
 
 import { errorMessage } from "@dustinedwards/site-runtime/log";
 import type { ContentStatus } from "./contract.js";
 
 /**
- * publish: the item went live (a first publish, a publish again, or a scheduled item at its time). update: a live
- * item's page changed (a save, a tag change, or its scheduled update at its time). unpublish: it left the site.
+ * publish: the item went live (a first publish, or a publish again). update: a live
+ * item's page changed (a save, a publish of new text, or a tag change). unpublish: it left the site.
  * delete: it was deleted. Also trash and restore (to and from the content trash), rename (a move to a new id, its
- * old path redirecting), schedule and unschedule (a schedule made or canceled, nothing changed yet).
+ * old path redirecting).
  */
 export type PublishAction =
   | "publish"
@@ -18,24 +17,17 @@ export type PublishAction =
   | "delete"
   | "trash"
   | "restore"
-  | "rename"
-  | "schedule"
-  | "unschedule";
+  | "rename";
 
 export interface PublishEvent {
   action: PublishAction;
   id: string;
-  /**
-   * The item's public path, such as /blog/some-post. Null for a schedule or an unschedule of an item never
-   * published, which has no page yet; a hook that needs a live page skips such an event itself.
-   */
-  path: string | null;
-  /** The site's origin and the path: the page that changed. null when `path` is. */
-  url: string | null;
-  /** request: a Carrel write (or the site's own admin through localClient). schedule: `runSchedules`. */
-  trigger: "request" | "schedule";
+  /** The item's public path, such as /blog/some-post. */
+  path: string;
+  /** The site's origin and the path: the page that changed. */
+  url: string;
   changeId: string | null;
-  /** The request that made the change; absent for a schedule, and for a hook's retry. */
+  /** The request that made the change; absent for a hook's retry. */
   request?: Request;
   /** The item's status before the write and after it (after a delete, absent). */
   previousStatus?: ContentStatus;
@@ -70,8 +62,6 @@ export const PAGE_ACTIONS: readonly PublishAction[] = [
 /** Whether a hook hears the event: one it names, or with no `on`, a page action that changed a public page. */
 export function hears(hook: PublishHook, event: PublishEvent): boolean {
   if (hook.on) return hook.on.includes(event.action);
-  // No page, no page change: only a hook that names schedule or unschedule hears one without a path.
-  if (event.path === null) return false;
   if (!PAGE_ACTIONS.includes(event.action)) return false;
   const live =
     event.action === "publish" || event.action === "update" ? event.status : event.previousStatus;
@@ -127,7 +117,7 @@ export type SubmitIndexNow = (input: {
 /**
  * The IndexNow hook: tells search engines the changed page, through Prelum's `submitIndexNow`. The site passes the
  * function in, so this package carries no copy of it and no dependency on Prelum. A request on another origin (a
- * preview, localhost) sends nothing and is not a failure; a schedule has no request, so it always sends. Prelum resolves
+ * preview, localhost) sends nothing and is not a failure; a retry has no request, so it always sends. Prelum resolves
  * false when the engines refuse or cannot be reached, which the hook runner logs.
  */
 export function indexNowHook(options: {
@@ -138,8 +128,6 @@ export function indexNowHook(options: {
   return {
     name: "indexnow",
     run: (event) => {
-      // No page yet (a schedule of a draft, heard only by a hook that names it): nothing to tell, and not a failure.
-      if (!event.url) return true;
       // A preview is not a failure: it has nothing to tell.
       if (event.request && new URL(event.request.url).origin !== options.origin) return true;
       return options.submit({

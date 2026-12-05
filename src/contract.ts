@@ -54,9 +54,6 @@ import {
   RevisionList,
   RevisionSource,
   SaveDraftInput,
-  ScheduleCancelQuery,
-  ScheduleInput,
-  ScheduledUpdate,
   TranscriptInput,
   TranscriptWriteResult,
   UnpublishInput,
@@ -142,12 +139,6 @@ export const Capabilities = z.object({
   mentions: z.boolean().optional(),
   /** True when a decision can be taken back to pending, the `reset` decision. Absent or false: a reset answers 501. */
   mentionReset: z.boolean().optional(),
-  /**
-   * True when a live item can carry a scheduled update: `GET` and `DELETE /content/:id/schedule`, and a
-   * schedule on a live item that keeps it live until the update replaces it. Absent or false: those routes answer 501,
-   * and a schedule on a live item is refused rather than hiding it.
-   */
-  scheduledUpdates: z.boolean().optional(),
   /** The search fields the site renders from a post's frontmatter, each under its shared name. Absent: none. */
   searchFields: z.array(z.enum(SEARCH_FIELDS)).optional(),
   /** True when the site keeps a focal point on files, `PUT /media/:id/focus`. Absent or false: that route answers 501. */
@@ -293,7 +284,6 @@ export const HASHED = {
   ContentList,
   SaveDraftInput,
   PublishInput,
-  ScheduleInput,
   UnpublishInput,
   WriteResult,
   Revision,
@@ -330,8 +320,6 @@ export const HASHED = {
   MentionSweepInput,
   MentionSweepResult,
   ContentTagsInput,
-  ScheduledUpdate,
-  ScheduleCancelQuery,
   MediaFocusInput,
   MediaCaptionInput,
   MediaReplaceQuery,

@@ -1,4 +1,4 @@
-// The content group: list, read, write, scheduled updates, revisions, diff, delete, tags and the preview.
+// The content group: list, read, write, revisions, diff, delete, tags and the preview.
 
 import { z } from "zod";
 import {
@@ -13,7 +13,7 @@ import {
   Version,
 } from "./base.js";
 
-export const ContentStatus = z.enum(["draft", "scheduled", "published"]);
+export const ContentStatus = z.enum(["draft", "published"]);
 
 /** A post tag: one short piece of text, trimmed, with nothing that would break a frontmatter list. */
 export const ContentTag = z
@@ -31,15 +31,6 @@ export const ContentTags = z.array(ContentTag).max(50);
 /** What a list can be sorted by. updated and published run newest first unless `dir` says otherwise; title runs A to Z. */
 export const CONTENT_SORTS = ["updated", "published", "title"] as const;
 
-/**
- * The update waiting on a live item: its own source replaces the live one at `publishAt`. Until then the
- * live version is the one served. `changeId` is the change that scheduled it, and the one its publish is recorded under.
- */
-export const ScheduledUpdateSummary = z.object({
-  publishAt: Timestamp,
-  changeId: ChangeId,
-});
-
 export const ContentSummary = z.object({
   id: ContentId,
   kind: z.string().min(1).max(64),
@@ -47,15 +38,12 @@ export const ContentSummary = z.object({
   status: ContentStatus,
   /** The public path once published, such as /blog/some-post; null while never published. */
   path: z.string().startsWith("/").nullable(),
-  publishAt: Timestamp.nullable(),
   publishedAt: Timestamp.nullable(),
   updatedAt: Timestamp.nullable(),
   /** The item's version, so a row's action needs no read first. Optional: a site may leave it out. */
   version: Version.optional(),
   /** The item's tags, on a site that keeps them. */
   tags: ContentTags.optional(),
-  /** On a live item, the update scheduled to replace it; null when none. Absent: the site has no scheduled updates. */
-  scheduledUpdate: ScheduledUpdateSummary.nullable().optional(),
   /** From the post fields where the site keeps them, for a list: everyone credited, the primary first, and the excerpt. */
   authors: z.array(AuthorName).max(50).optional(),
   excerpt: z.string().max(5000).optional(),
@@ -178,14 +166,11 @@ const PublishFields = z.object({
 
 /**
  * source, when sent, is saved and published in one write. publishedAt (where `contentPublishedAt`) is the
- * date the item is published under: a backdate, or a new date for a live item. Never in the future: that is a schedule.
+ * date the item is published under: a backdate, or a new date for a live item. Never in the future: Carrel holds a
+ * scheduled post and publishes it when its time comes.
  */
 export const PublishInput = PublishFields.extend({
   publishedAt: Timestamp.optional(),
-});
-
-export const ScheduleInput = PublishFields.extend({
-  publishAt: Timestamp,
 });
 
 export const UnpublishInput = z.object({
@@ -199,8 +184,6 @@ export const WriteResult = z.object({
   version: Version,
   status: ContentStatus,
   changeId: ChangeId,
-  /** The update still waiting on the item after the write, null when none, on a site with scheduled updates. */
-  scheduledUpdate: ScheduledUpdateSummary.nullable().optional(),
 });
 
 /** Trashing or restoring an item (optional per site). */
@@ -224,24 +207,6 @@ export const RenameInput = z.object({
 /** The write under the new id, and the path that now redirects to it (null for an item never published). */
 export const RenameResult = WriteResult.extend({
   previousPath: z.string().startsWith("/").nullable(),
-});
-
-/** The update waiting on a live item, with its source: `GET /content/:id/schedule`. */
-export const ScheduledUpdate = ScheduledUpdateSummary.extend({
-  id: ContentId,
-  source: Source,
-  /** When it was scheduled. */
-  scheduledAt: Timestamp,
-});
-
-/**
- * Canceling a schedule, sent as a query since a DELETE carries no body. On a live item it drops the waiting
- * update and the live version stays; on a scheduled item that was never live it returns the item to draft.
- */
-export const ScheduleCancelQuery = z.object({
-  expectedVersion: Version,
-  changeId: ChangeId,
-  actorName: ActorName.optional(),
 });
 
 export const Revision = z.object({
@@ -400,15 +365,11 @@ export function filtersAsked(query: Partial<z.infer<typeof ListQuery>>): Content
 }
 export type SaveDraftInput = z.infer<typeof SaveDraftInput>;
 export type PublishInput = z.infer<typeof PublishInput>;
-export type ScheduleInput = z.infer<typeof ScheduleInput>;
 export type UnpublishInput = z.infer<typeof UnpublishInput>;
 export type WriteResult = z.infer<typeof WriteResult>;
 export type RenameInput = z.infer<typeof RenameInput>;
 export type ContentTrashInput = z.infer<typeof ContentTrashInput>;
 export type RenameResult = z.infer<typeof RenameResult>;
-export type ScheduledUpdateSummary = z.infer<typeof ScheduledUpdateSummary>;
-export type ScheduledUpdate = z.infer<typeof ScheduledUpdate>;
-export type ScheduleCancelQuery = z.infer<typeof ScheduleCancelQuery>;
 export type Revision = z.infer<typeof Revision>;
 export type RevisionList = z.infer<typeof RevisionList>;
 export type Diff = z.infer<typeof Diff>;

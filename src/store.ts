@@ -4,7 +4,9 @@
 // `SITE_API_STORE_SQL` as its next migration. Exported as `@dustinedwards/site-api/store`.
 
 import { siteApiLog } from "./log.js";
-import type { D1Like } from "./schedules.js";
+
+export type { D1Like } from "./d1.js";
+import type { D1Like } from "./d1.js";
 
 /** One write as the store holds it: claimed and running, or done with the answer it gave. */
 export interface StoredWrite {
