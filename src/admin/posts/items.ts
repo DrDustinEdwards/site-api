@@ -65,12 +65,14 @@ export async function applyPostIntent(
   } = run;
   const hold = await held(id);
   if (hold) return { id, ok: false, message: hold };
+  // A draft with a publish held for it is as good as live: changing it is a publish.
+  const schedule = (await source.schedules?.get(id)) ?? null;
+  const isPublic = (doc: ContentDoc) => doc.status !== "draft" || schedule?.kind === "publish";
   switch (intent) {
     case "tag-add":
     case "tag-remove": {
       const doc = await read(id, version);
-      if (doc.status !== "draft" && !source.can.publish)
-        return { id, ok: false, message: LIVE_POST };
+      if (isPublic(doc) && !source.can.publish) return { id, ok: false, message: LIVE_POST };
       // A site that keeps tags writes them through its own route; otherwise the frontmatter is rewritten.
       const viaRoute = capabilities?.contentTags === true;
       const parts = splitSource(doc.source);
@@ -102,7 +104,7 @@ export async function applyPostIntent(
       undoIds.push(id);
       undoVersions.push(written.version);
       const note = await recordDone(source, `post-${intent}`, id, change);
-      const warning = liveSaveWarning(doc);
+      const warning = liveSaveWarning(doc.status, schedule);
       return {
         id,
         ok: true,
@@ -168,6 +170,12 @@ export async function applyPostIntent(
     }
     case "unpublish": {
       const doc = await read(id, version);
+      if (doc.status === "draft" && schedule?.kind === "publish") {
+        await source.schedules!.cancel(id);
+        run.notUndoable++;
+        const note = await recordDone(source, "post-cancel-schedule", id, changeId());
+        return { id, ok: true, message: "Unscheduled; it is a draft again." + note };
+      }
       if (doc.status === "draft")
         return { id, ok: true, message: "Not published, so there was nothing to unpublish." };
       const change = changeId();
@@ -175,20 +183,13 @@ export async function applyPostIntent(
         expectedVersion: doc.version,
         changeId: change,
       });
-      // Undo republishes, so only a post that has been public before gets one: never a first publication.
-      if (doc.status === "published" && doc.publishedAt !== null) {
-        undoIds.push(id);
-        undoVersions.push(written.version);
-      } else run.notUndoable++;
+      // The update waiting on it would put it back live: it goes with the live post.
+      if (schedule) await source.schedules!.cancel(id);
+      // Undo republishes, so only a post that has been public before gets one.
+      undoIds.push(id);
+      undoVersions.push(written.version);
       const note = await recordDone(source, "post-unpublish", id, change);
-      return {
-        id,
-        ok: true,
-        message:
-          (doc.status === "scheduled"
-            ? "Unscheduled; it is a draft again."
-            : "Unpublished; it is a draft again.") + note,
-      };
+      return { id, ok: true, message: "Unpublished; it is a draft again." + note };
     }
     case "republish": {
       const doc = await read(id, version);
@@ -214,55 +215,33 @@ export async function applyPostIntent(
     case "reschedule": {
       const doc = await read(id, version);
       const publishAt = newTime(id)!;
-      const change = changeId();
-      let before: string;
-      let written;
-      if (doc.status === "published" && doc.scheduledUpdate) {
-        // The update keeps its own source; only its time moves.
-        const update = await client.scheduledUpdate(id);
-        before = update.publishAt;
-        written = await client.schedule(id, {
-          expectedVersion: doc.version,
-          changeId: change,
-          publishAt,
-          source: update.source,
-        });
-      } else if (doc.status === "scheduled" && doc.publishAt) {
-        before = doc.publishAt;
-        written = await client.schedule(id, {
-          expectedVersion: doc.version,
-          changeId: change,
-          publishAt,
-        });
-      } else
+      const moved = schedule ? await source.schedules!.move(id, publishAt) : null;
+      if (!schedule || !moved)
         return {
           id,
           ok: false,
           message: "Nothing is scheduled for this post. Schedule it from the editor.",
         };
       undoIds.push(id);
-      undoVersions.push(written.version);
-      undoTimes.push(before);
-      const note = await recordDone(source, "post-reschedule", id, change);
+      undoVersions.push(doc.version);
+      undoTimes.push(schedule.publishAt);
+      const note = await recordDone(source, "post-reschedule", id, changeId());
       return { id, ok: true, message: `Rescheduled for ${scheduleLabel(publishAt)}.` + note };
     }
     case "cancel-schedule": {
-      const doc = await read(id, version);
-      const change = changeId();
-      let message: string;
-      if (doc.status === "published" && doc.scheduledUpdate) {
-        await client.cancelSchedule(id, { expectedVersion: doc.version, changeId: change });
-        message = "Canceled the scheduled update; the live post stays as it is.";
-      } else if (doc.status === "scheduled") {
-        // A site with no scheduled updates cancels a scheduled post by returning it to draft, as unpublish does.
-        if (capabilities?.scheduledUpdates === true)
-          await client.cancelSchedule(id, { expectedVersion: doc.version, changeId: change });
-        else await client.unpublish(id, { expectedVersion: doc.version, changeId: change });
-        message = "Unscheduled; it is a draft again.";
-      } else return { id, ok: true, message: "Nothing was scheduled. Not changed." };
+      await read(id, version);
+      const canceled = await source.schedules!.cancel(id);
+      if (!canceled) return { id, ok: true, message: "Nothing was scheduled. Not changed." };
       run.notUndoable++;
-      const note = await recordDone(source, "post-cancel-schedule", id, change);
-      return { id, ok: true, message: message + note };
+      const note = await recordDone(source, "post-cancel-schedule", id, changeId());
+      return {
+        id,
+        ok: true,
+        message:
+          (canceled.kind === "update"
+            ? "Canceled the scheduled update; the live post stays as it is."
+            : "Unscheduled; it is a draft again.") + note,
+      };
     }
     case "delete": {
       const doc = await read(id, version);
@@ -275,19 +254,21 @@ export async function applyPostIntent(
         };
       const change = changeId();
       await client.delete(id, { expectedVersion: doc.version, changeId: change });
+      if (schedule) await source.schedules!.cancel(id);
       const note = await recordDone(source, "post-delete", id, change);
       return { id, ok: true, message: "Deleted from the site." + note };
     }
     case "trash": {
       const doc = await read(id, version);
       if (doc.trashedAt) return { id, ok: true, message: "Already in the Trash. Not changed." };
-      if (doc.status !== "draft" && !source.can.publish)
-        return { id, ok: false, message: LIVE_POST };
+      if (isPublic(doc) && !source.can.publish) return { id, ok: false, message: LIVE_POST };
       const change = changeId();
       const written = await client.trash(id, {
         expectedVersion: doc.version,
         changeId: change,
       });
+      // A trashed post comes back a draft: whatever was scheduled for it goes.
+      if (schedule) await source.schedules!.cancel(id);
       undoIds.push(id);
       undoVersions.push(written.version);
       const note = await recordDone(source, "post-trash", id, change);
@@ -315,7 +296,7 @@ export async function applyPostIntent(
     }
     case "rename": {
       const doc = await read(id, version);
-      if (doc.status !== "draft" && !source.can.publish)
+      if (isPublic(doc) && !source.can.publish)
         return {
           id,
           ok: false,

@@ -11,7 +11,15 @@
 // admin passes localClient(adapter), so both run this code against the same contract. Every rule of
 // the site's own stays behind the contract; the kit adds only "who may" and "what the inverse is".
 
-export type { Permissions, RowNote, ContentSource, IntentResult } from "./admin/kit.js";
+export type {
+  Permissions,
+  RowNote,
+  ContentSource,
+  IntentResult,
+  HeldSchedule,
+  ScheduleStore,
+  PostStatus,
+} from "./admin/kit.js";
 export * from "./admin/posts.js";
 export * from "./admin/media.js";
 export * from "./admin/mentions.js";

@@ -12,7 +12,7 @@ import {
 import { createSiteClient, localClient, SiteApiError } from "../src/client.js";
 import { memoryAdapter } from "../src/testing.js";
 import { KEY, ORIGIN, site } from "./helpers.js";
-import { EDITOR, setup, post } from "./admin-setup.js";
+import { EDITOR, heldSchedules, setup, post } from "./admin-setup.js";
 
 describe("localClient", () => {
   it("answers as the HTTP client does, through the same handler: meta, reads, and refusals as SiteApiError", async () => {
@@ -319,25 +319,37 @@ describe("posts", () => {
     });
     expect((await client.get("fresh")).status).toBe("draft");
 
-    const draft = await client.get("fresh");
-    await client.schedule("fresh", {
-      expectedVersion: draft.version,
-      changeId: "s1",
+    const schedules = heldSchedules();
+    schedules.held.set("fresh", {
+      id: "fresh",
+      kind: "publish",
       publishAt: "2030-01-01T09:00:00Z",
+      scheduledAt: "2029-12-01T00:00:00Z",
+      source: null,
     });
-    const unscheduled = await runPostsIntent(source, { intent: "unpublish", ids: ["fresh"] });
+    const unscheduled = await runPostsIntent(
+      { ...source, schedules },
+      { intent: "unpublish", ids: ["fresh"] },
+    );
     expect(unscheduled.undo).toBeUndefined();
-    expect(unscheduled.message).toContain("only scheduled has no Undo");
+    expect(unscheduled.outcomes![0]!.message).toContain("Unscheduled; it is a draft again.");
+    expect(schedules.held.size).toBe(0);
+    expect((await client.get("fresh")).status).toBe("draft");
   });
 
   it("shows a live post's scheduled update and its source; reschedule (with Undo) moves only its time, cancel keeps the post live, and a live save warns", async () => {
-    const { client, source } = setup({}, { scheduleHref: (id) => `/edit/${id}/scheduled` });
-    const live = await post(client, "a", "title: A", true);
-    await client.schedule("a", {
-      expectedVersion: live.version,
-      changeId: "s1",
-      source: "---\ntitle: A\n---\nNew body.\n",
+    const schedules = heldSchedules();
+    const { client, source } = setup(
+      {},
+      { scheduleHref: (id) => `/edit/${id}/scheduled`, schedules },
+    );
+    await post(client, "a", "title: A", true);
+    schedules.held.set("a", {
+      id: "a",
+      kind: "update",
       publishAt: "2030-01-01T09:00:00-06:00",
+      scheduledAt: "2029-12-01T00:00:00Z",
+      source: "---\ntitle: A\n---\nNew body.\n",
     });
 
     const data = await loadPosts(source);
@@ -353,7 +365,7 @@ describe("posts", () => {
       live: { href: "https://memory.example/blog/a" },
     });
     expect(view!.patch).toContain("+New body.");
-    expect(liveSaveWarning(await client.get("a"))).toContain("2030-01-01 15:00 UTC");
+    expect(liveSaveWarning("published", schedules.held.get("a"))).toContain("2030-01-01 15:00 UTC");
 
     const tagged = await runPostsIntent(source, { intent: "tag-add", ids: ["a"], tag: "t" });
     expect(tagged.outcomes![0]!.message).toContain("scheduled update will still replace it");
@@ -364,30 +376,51 @@ describe("posts", () => {
       publishAt: "2030-02-01T00:00:00Z",
     });
     expect(moved).toMatchObject({ ok: true, message: "Rescheduled 1 post." });
-    expect(await client.scheduledUpdate("a")).toMatchObject({
+    expect(schedules.held.get("a")).toMatchObject({
       publishAt: "2030-02-01T00:00:00Z",
       source: "---\ntitle: A\n---\nNew body.\n",
     });
     await runPostsIntent(source, { intent: moved.undo!.intent, ...moved.undo!.fields });
-    expect((await client.scheduledUpdate("a")).publishAt).toBe("2030-01-01T09:00:00-06:00");
+    expect(schedules.held.get("a")!.publishAt).toBe("2030-01-01T09:00:00-06:00");
     expect(
       (await runPostsIntent(source, { intent: "reschedule", ids: ["a"], publishAt: "soon" })).ok,
     ).toBe(false);
+    expect(
+      await runPostsIntent(
+        { ...source, can: { ...source.can, publish: false } },
+        { intent: "cancel-schedule", ids: ["a"] },
+      ),
+    ).toMatchObject({ ok: false });
 
     const canceled = await runPostsIntent(source, { intent: "cancel-schedule", ids: ["a"] });
     expect(canceled.undo).toBeUndefined();
     expect(await client.get("a")).toMatchObject({
       status: "published",
-      scheduledUpdate: null,
       source: expect.stringContaining("Body of a."),
     });
     expect(await loadScheduledUpdate(source, "a")).toBeNull();
-    expect(
-      await runPostsIntent(setup({}, { can: EDITOR }).source, {
-        intent: "cancel-schedule",
-        ids: ["a"],
-      }),
-    ).toMatchObject({ ok: false });
+  });
+
+  it("lists a draft with a publish held for it as scheduled, and counts it there", async () => {
+    const schedules = heldSchedules();
+    const { client, source } = setup({}, { schedules });
+    await post(client, "a", "title: A");
+    await post(client, "b", "title: B");
+    schedules.held.set("b", {
+      id: "b",
+      kind: "publish",
+      publishAt: "2030-01-01T00:00:00Z",
+      scheduledAt: "2029-12-01T00:00:00Z",
+      source: null,
+    });
+    const all = await loadPosts(source);
+    expect(all.rows.map((r) => [r.id, r.status, r.publishAt])).toEqual([
+      ["a", "draft", null],
+      ["b", "scheduled", "2030-01-01T00:00:00Z"],
+    ]);
+    expect(all.counts).toMatchObject({ draft: 1, scheduled: 1, published: 0 });
+    expect((await loadPosts(source, { status: "scheduled" })).rows.map((r) => r.id)).toEqual(["b"]);
+    expect((await loadPosts(source, { status: "draft" })).rows.map((r) => r.id)).toEqual(["a"]);
   });
 
   it("deletes where the site offers it, and refuses on a site that does not, before asking", async () => {

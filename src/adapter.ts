@@ -15,7 +15,6 @@ import type {
   RenameResult,
   Revision,
   SaveDraftInput,
-  ScheduleInput,
   SearchField,
   SiteInfo,
   TranscriptInput,
@@ -23,11 +22,7 @@ import type {
   WriteResult,
 } from "./contract.js";
 import { type MediaAdapter } from "./adapter/media.js";
-import {
-  type InsightAdapter,
-  type MentionsAdapter,
-  type SchedulesAdapter,
-} from "./adapter/groups.js";
+import { type InsightAdapter, type MentionsAdapter } from "./adapter/groups.js";
 
 export interface ContentAdapter {
   /**
@@ -62,7 +57,6 @@ export interface ContentAdapter {
   saveDraft(id: string, input: SaveDraftInput): Promise<WriteResult>;
   /** A first publish from Carrel's key is allowed: Carrel decides who triggers it. */
   publish(id: string, input: PublishInput): Promise<WriteResult>;
-  schedule(id: string, input: ScheduleInput): Promise<WriteResult>;
   /** Unpublish returns the item to draft. A delete is the separate, optional `delete` below. */
   unpublish(id: string, input: UnpublishInput): Promise<WriteResult>;
   /** Newest first. null when the id does not exist. */
@@ -99,7 +93,7 @@ export interface ContentAdapter {
    * Optional, both or neither, and only beside `delete` (capabilities.contentTrash): `trash` sets `trashedAt`
    * and takes a live item off the site first, as one unit; `restore` clears it and always answers a draft, never a live
    * item. Each throws like the writes. `list` then never lists a trashed item unless `trashed` is true, and then only
-   * those. The package's `runSchedules` deletes items trashed more than TRASH_DAYS ago, through `delete`.
+   * those. The package's `runMaintenance` deletes items trashed more than TRASH_DAYS ago, through `delete`.
    */
   trash?(
     id: string,
@@ -139,11 +133,6 @@ export interface SiteAdapter {
   media?: MediaAdapter;
   /** Absent on a site that does not receive webmentions: the mentions routes then answer 501. */
   mentions?: MentionsAdapter;
-  /**
-   * Absent on a site with no scheduled updates: reading and canceling a schedule answer 501, and a schedule on
-   * a live item is refused, since the site's own schedule would take it off the site until the time.
-   */
-  schedules?: SchedulesAdapter;
   /** Absent on a site that reports nothing about its pages: the insight routes then answer 501. */
   insight?: InsightAdapter;
 }

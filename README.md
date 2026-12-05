@@ -30,7 +30,7 @@ const api = createSiteApi({
 if (api.matches(request)) return api.handle(request, ctx);
 ```
 
-Every Carrel site tells search engines when a page changes, through the IndexNow publish hook over Prelum's `submitIndexNow` (the site serves its key file with Prelum's `keyFileResponse`), and applies its schedules from a cron:
+Every Carrel site tells search engines when a page changes, through the IndexNow publish hook over Prelum's `submitIndexNow` (the site serves its key file with Prelum's `keyFileResponse`), and runs the package's maintenance pass from a cron (it empties the content trash and retries failed hooks). A site holds no scheduled posts: Carrel keeps each one and publishes it when its time comes.
 
 ```ts
 import { createSiteApi, indexNowHook } from "@dustinedwards/site-api";
@@ -47,7 +47,7 @@ export default {
   },
   // wrangler.jsonc: "triggers": { "crons": ["* * * * *"] }
   scheduled(controller, env, ctx) {
-    ctx.waitUntil(api.runSchedules({ now: new Date(controller.scheduledTime) }));
+    ctx.waitUntil(api.runMaintenance({ now: new Date(controller.scheduledTime) }));
   },
 };
 ```
@@ -93,9 +93,6 @@ All paths sit under `/api/carrel/v1`. Bodies are JSON, checked on the way in and
 | content                      | `GET /content/:id`                                                                                   |                                               | `ContentDoc`: summary, markdown source, version                                                                                                         |
 | content                      | `PUT /content/:id/draft`                                                                             | `SaveDraftInput`                              | `WriteResult`                                                                                                                                           |
 | content                      | `POST /content/:id/publish`                                                                          | `PublishInput`                                | `WriteResult`                                                                                                                                           |
-| content                      | `POST /content/:id/schedule`                                                                         | `ScheduleInput`                               | `WriteResult`; on a live item, a scheduled update (v0.10.0)                                                                                             |
-| content                      | `GET /content/:id/schedule`                                                                          |                                               | `ScheduledUpdate`: the update waiting on a live item, with its source (v0.10.0, optional per site)                                                      |
-| content                      | `DELETE /content/:id/schedule?expectedVersion&changeId`                                              |                                               | `WriteResult` (v0.10.0, optional per site)                                                                                                              |
 | content                      | `POST /content/:id/unpublish`                                                                        | `UnpublishInput`                              | `WriteResult`                                                                                                                                           |
 | content                      | `GET /content/:id/revisions`                                                                         |                                               | `RevisionList`, newest first                                                                                                                            |
 | content                      | `GET /content/:id/diff?from&to`                                                                      |                                               | `Diff`: a unified patch; `to` defaults to current                                                                                                       |
@@ -226,7 +223,7 @@ Additive: every v0.4.0 route and body is unchanged, and the schema hash and pack
 
 ## Changes in v0.39.0
 
-- **`./drizzle`**: Drizzle mirrors of the tables site-api's SQL creates, for a site whose schema drizzle-kit reads: `media`, `mediaRevisions`, `mediaChanges` (MEDIA_LIBRARY_SQL; `tags` is a JSON-mode text column of strings), `siteApiWrites`, `hookRetries`, `previewLinks`, `webmentionTargets`, `mediaUploads`, `gonePaths`, `hookRuns` (SITE_API_STORE_SQL) and `scheduledUpdates` (SCHEDULED_UPDATES_SQL). The site's schema re-exports the ones it has instead of a hand copy, so drizzle-kit never writes a migration that drops or reshapes them. `media`'s triggers stay the SQL's. The test holds each mirror to its SQL with site-runtime's `./drizzle-check`. Sites with Drizzle only: it imports `drizzle-orm`.
+- **`./drizzle`**: Drizzle mirrors of the tables site-api's SQL creates, for a site whose schema drizzle-kit reads: `media`, `mediaRevisions`, `mediaChanges` (MEDIA_LIBRARY_SQL; `tags` is a JSON-mode text column of strings), `siteApiWrites`, `hookRetries`, `previewLinks`, `webmentionTargets`, `mediaUploads`, `gonePaths` and `hookRuns` (SITE_API_STORE_SQL). The site's schema re-exports the ones it has instead of a hand copy, so drizzle-kit never writes a migration that drops or reshapes them. `media`'s triggers stay the SQL's. The test holds each mirror to its SQL with site-runtime's `./drizzle-check`. Sites with Drizzle only: it imports `drizzle-orm`.
 
 ## Changes in v0.38.0
 

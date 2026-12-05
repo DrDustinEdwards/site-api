@@ -1,13 +1,15 @@
 import { createTwoFilesPatch } from "diff";
 import { Timestamp } from "../../contract/base.js";
+import { type Capabilities, type ContentSummary, type ListQuery } from "../../contract.js";
 import {
-  type Capabilities,
-  type ContentStatus,
-  type ContentSummary,
-  type ListQuery,
-  type ScheduledUpdateSummary,
-} from "../../contract.js";
-import { type ContentSource, type RowNote, PER_PAGE, orNull, absolute } from "../kit.js";
+  type ContentSource,
+  type HeldSchedule,
+  type PostStatus,
+  type RowNote,
+  PER_PAGE,
+  orNull,
+  absolute,
+} from "../kit.js";
 
 import type { PostQuery, PostsData, ScheduledUpdateView } from "../posts.js";
 
@@ -18,7 +20,7 @@ export interface PostRow {
   id: string;
   title: string;
   kind: string;
-  status: ContentStatus;
+  status: PostStatus;
   path: string | null;
   href: string;
   liveHref: string | null;
@@ -63,8 +65,8 @@ export function readPostQuery(search: URLSearchParams): PostQuery {
   return {
     ...(dir === "asc" || dir === "desc" ? { dir } : {}),
     ...(q ? { q } : {}),
-    ...(status && (["draft", "scheduled", "published"] as const).includes(status as ContentStatus)
-      ? { status: status as ContentStatus }
+    ...(status && (["draft", "scheduled", "published"] as const).includes(status as PostStatus)
+      ? { status: status as PostStatus }
       : {}),
     ...(kind ? { kind } : {}),
     ...(tag ? { tag } : {}),
@@ -77,26 +79,35 @@ export function readPostQuery(search: URLSearchParams): PostQuery {
   };
 }
 
+/** The schedules the host holds, by post id. */
+async function heldSchedules(source: ContentSource): Promise<Map<string, HeldSchedule>> {
+  return new Map((source.schedules ? await source.schedules.list() : []).map((h) => [h.id, h]));
+}
+
+/** A draft with a publish held for it is scheduled; a live post with an update held keeps its status. */
 function postRow(
   source: ContentSource,
   item: ContentSummary & { version?: string; tags?: string[] },
+  held: HeldSchedule | undefined,
 ): PostRow {
+  const publish = item.status === "draft" && held?.kind === "publish" ? held : undefined;
+  const update = item.status === "published" && held?.kind === "update" ? held : undefined;
   return {
     id: item.id,
     title: item.title || item.id,
     kind: item.kind,
-    status: item.status,
+    status: publish ? "scheduled" : item.status,
     path: item.path,
     href: source.editorHref(item.id),
     liveHref:
       item.status === "published" && item.path ? absolute(source.site.origin, item.path) : null,
-    publishAt: item.publishAt,
+    publishAt: publish?.publishAt ?? null,
     publishedAt: item.publishedAt,
     updatedAt: item.updatedAt,
-    ...(item.scheduledUpdate
+    ...(update
       ? {
           scheduledUpdate: {
-            publishAt: item.scheduledUpdate.publishAt,
+            publishAt: update.publishAt,
             href: source.scheduleHref ? source.scheduleHref(item.id) : source.editorHref(item.id),
           },
         }
@@ -134,9 +145,20 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
       : {}),
     ...(query.trashed && trash ? { trashed: true } : {}),
   };
+  const held = await heldSchedules(source);
   // A host's own index answers only the plain list; a filtered one comes from the site, which says what it applied.
-  const lister =
-    Object.keys(onSite).length > 0 ? source.client : (source.postIndex ?? source.client);
+  const index = Object.keys(onSite).length > 0 ? undefined : source.postIndex;
+  // The site knows no scheduled post, only drafts: it is asked for drafts, and the page keeps the scheduled ones.
+  const lister = index ?? {
+    list: ({
+      status,
+      ...q
+    }: Partial<Omit<ListQuery, "status">> & { limit: number; status?: PostStatus }) =>
+      source.client.list({
+        ...q,
+        ...(status ? { status: status === "scheduled" ? ("draft" as const) : status } : {}),
+      }),
+  };
   const base = {
     ...(query.q ? { q: query.q } : {}),
     ...(query.sort ? { sort: query.sort, ...(query.dir ? { dir: query.dir } : {}) } : {}),
@@ -148,7 +170,9 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
     ...(query.status ? { status: query.status } : {}),
     ...(query.cursor ? { cursor: query.cursor } : {}),
   });
-  let rows = list.items.map((item) => postRow(source, item));
+  let rows = list.items.map((item) => postRow(source, item, held.get(item.id)));
+  if (!index && query.status === "scheduled") rows = rows.filter((r) => r.status === "scheduled");
+  if (!index && query.status === "draft") rows = rows.filter((r) => r.status !== "scheduled");
   const kinds = [...new Set(rows.map((r) => r.kind))].sort();
   const authors = [...new Set(rows.flatMap((r) => r.authors ?? []))].sort();
   if (query.kind && !onSite.kind) rows = rows.filter((r) => r.kind === query.kind);
@@ -169,14 +193,26 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
     const statuses = ["draft", "scheduled", "published"] as const;
     const search = query.q ? { q: query.q } : {};
     const [totals, binned] = await Promise.all([
-      Promise.all(statuses.map((status) => lister.list({ limit: 1, ...search, status }))),
+      Promise.all(
+        statuses.map((status) =>
+          // The site's drafts hold the scheduled ones: those are counted from what the host holds.
+          !index && status === "scheduled"
+            ? Promise.resolve(null)
+            : lister.list({ limit: 1, ...search, status }),
+        ),
+      ),
       trash ? source.client.list({ limit: 1, ...search, trashed: true }) : null,
     ]);
+    const counted = statuses.map((status, i) => totals[i]?.total ?? 0);
+    if (!index) {
+      const scheduled = [...held.values()].filter((h) => h.kind === "publish").length;
+      counted[0] = Math.max(0, counted[0]! - scheduled);
+      counted[1] = scheduled;
+    }
     counts = {
-      all:
-        query.status || query.trashed ? totals.reduce((n, t) => n + (t.total ?? 0), 0) : list.total,
+      all: query.status || query.trashed ? counted.reduce((n, t) => n + t, 0) : list.total,
     };
-    statuses.forEach((status, i) => (counts![status] = totals[i]!.total ?? 0));
+    statuses.forEach((status, i) => (counts![status] = counted[i]!));
     if (binned?.total !== undefined) counts.trash = binned.total;
   }
   if (source.notes && rows.length > 0) {
@@ -197,10 +233,10 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
     kinds,
     offers: {
       delete: capabilities.contentDelete === true,
-      schedule: true,
+      schedule: source.schedules !== undefined,
       tags: true,
       duplicate: true,
-      scheduledUpdates: capabilities.scheduledUpdates === true,
+      scheduledUpdates: source.schedules !== undefined,
       trash,
       rename: capabilities.contentRename === true,
       previewLinks: capabilities.previewLinks === true,
@@ -227,22 +263,23 @@ export function scheduleLabel(publishAt: string): string {
  * own way elsewhere passes its formatter, so the page says one time one way.
  */
 export function liveSaveWarning(
-  doc: { status: ContentStatus; scheduledUpdate?: ScheduledUpdateSummary | null },
+  status: PostStatus,
+  held: Pick<HeldSchedule, "kind" | "publishAt"> | null | undefined,
   label: (publishAt: string) => string = scheduleLabel,
 ): string | null {
-  if (doc.status !== "published" || !doc.scheduledUpdate) return null;
-  return `An update is scheduled for ${label(doc.scheduledUpdate.publishAt)}. Saving changes the live post now, and the scheduled update will still replace it then, without this change. Edit the scheduled update too, or cancel it.`;
+  if (status !== "published" || held?.kind !== "update") return null;
+  return `An update is scheduled for ${label(held.publishAt)}. Saving changes the live post now, and the scheduled update will still replace it then, without this change. Edit the scheduled update too, or cancel it.`;
 }
 
-/** The update waiting on one post, or null when nothing waits (or the site keeps no scheduled updates). */
+/** The update waiting on one post, or null when nothing waits. */
 export async function loadScheduledUpdate(
   source: ContentSource,
   id: string,
 ): Promise<ScheduledUpdateView | null> {
+  const update = await source.schedules?.get(id);
+  if (update?.kind !== "update" || update.source === null) return null;
   const doc = await orNull(source.client.get(id));
-  if (!doc?.scheduledUpdate) return null;
-  const update = await orNull(source.client.scheduledUpdate(id));
-  if (!update) return null;
+  if (doc?.status !== "published") return null;
   return {
     id,
     title: doc.title || id,

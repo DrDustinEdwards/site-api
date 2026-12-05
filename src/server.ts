@@ -5,10 +5,9 @@
 
 import { clientIp } from "@dustinedwards/site-runtime/http";
 import { safeEqual } from "@dustinedwards/site-runtime/compare";
-import { isDatabaseDown, errorMessage } from "@dustinedwards/site-runtime/log";
+import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { limit } from "@dustinedwards/site-runtime/rate-limit";
 
-import type { DueSchedule } from "./adapter.js";
 import { PREFIX } from "./contract.js";
 import { hears, type PublishAction, type PublishEvent, type PublishHook } from "./hooks.js";
 import { pageChanges, type Change } from "./server/changes.js";
@@ -37,8 +36,8 @@ import { pruneStore } from "./server/prune.js";
 import { claim, REPLAYED } from "./server/replay.js";
 import { siteApiLog } from "./log.js";
 import {
-  SCHEDULE_BATCH_LIMIT,
-  type ScheduleRun,
+  MAINTENANCE_BATCH_LIMIT,
+  type MaintenanceRun,
   type SiteApi,
   type SiteApiConfig,
   type WaitUntil,
@@ -53,11 +52,11 @@ export type {
   RateLimiter,
   SiteApiSecrets,
   SiteApiConfig,
-  ScheduleRun,
+  MaintenanceRun,
   WaitUntil,
   SiteApi,
 } from "./server/types.js";
-export { TRASH_DAYS, SCHEDULE_BATCH_LIMIT } from "./server/types.js";
+export { TRASH_DAYS, MAINTENANCE_BATCH_LIMIT } from "./server/types.js";
 
 export const MIN_KEY_LENGTH = 32;
 
@@ -71,8 +70,7 @@ export function insidePrefix(pathname: string): boolean {
 }
 
 // The content writes the publish hooks hear, and the action each is, by method and route.
-const PAGE_WRITE =
-  /^\/content\/([^/]+)(?:\/(draft|publish|unpublish|tags|trash|restore|rename|schedule))?$/;
+const PAGE_WRITE = /^\/content\/([^/]+)(?:\/(draft|publish|unpublish|tags|trash|restore|rename))?$/;
 const ACTION: Record<string, PublishAction> = {
   "PUT draft": "update",
   "PUT tags": "update",
@@ -82,8 +80,6 @@ const ACTION: Record<string, PublishAction> = {
   "POST trash": "trash",
   "POST restore": "restore",
   "POST rename": "rename",
-  "POST schedule": "schedule",
-  "DELETE schedule": "unschedule",
 };
 
 function bearer(request: Request): string | null {
@@ -111,7 +107,6 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     id: "",
     path: "/",
     url: adapter.site.origin,
-    trigger: "request",
     changeId: null,
     status: "published",
   };
@@ -148,70 +143,16 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
 
   const changes = pageChanges({ adapter, store, hooks, log });
 
-  // What each run's failed schedules threw, so runSchedulesOrThrow can tell a database that was down from a real fault.
-  const failures = new WeakMap<ScheduleRun, unknown[]>();
-
-  async function runSchedules(options: { now?: Date; limit?: number } = {}): Promise<ScheduleRun> {
-    const errors: unknown[] = [];
-    const run: ScheduleRun = {
-      applied: [],
-      skipped: 0,
-      failed: 0,
-      more: false,
-      emptied: 0,
-      retried: 0,
-    };
+  async function runMaintenance(
+    options: { now?: Date; limit?: number } = {},
+  ): Promise<MaintenanceRun> {
     const now = options.now ?? new Date();
     if (store) await pruneStore(store, now, log);
-    const limit = options.limit ?? SCHEDULE_BATCH_LIMIT;
-    run.emptied = await emptyTrash({ adapter, log }, now, limit);
-    run.retried = await retryHooks({ store, hooks, log, resolve: changes.resolve }, now, limit);
-    const { schedules } = adapter;
-    if (!schedules) return run;
-    let due: DueSchedule[];
-    try {
-      due = await schedules.due({ now, limit });
-    } catch (error) {
-      log({ siteApi: "schedule-failed", error: String(error) });
-      const failed = { ...run, failed: 1 };
-      failures.set(failed, [error]);
-      return failed;
-    }
-    // One at a time and each on its own: one failing never stops the rest, and is listed again next pass.
-    for (const item of due) {
-      try {
-        const change: Change = {
-          id: item.id,
-          action: item.kind,
-          trigger: "schedule",
-          changeId: item.changeId,
-          before: await changes.pageOf(item.id),
-        };
-        const row = await changes.open(change);
-        const written = await schedules.apply(item.id, { ...item, now });
-        if (!written) {
-          run.skipped++;
-          await changes.drop(row);
-          continue;
-        }
-        run.applied.push({ ...item, version: written.version });
-        await (
-          await changes.settle(row, change, await changes.pageOf(item.id))
-        ).told;
-      } catch (error) {
-        run.failed++;
-        errors.push(error);
-        log({
-          siteApi: "schedule-failed",
-          id: item.id,
-          kind: item.kind,
-          error: errorMessage(error),
-        });
-      }
-    }
-    run.more = due.length >= limit;
-    failures.set(run, errors);
-    return run;
+    const limit = options.limit ?? MAINTENANCE_BATCH_LIMIT;
+    return {
+      emptied: await emptyTrash({ adapter, log }, now, limit),
+      retried: await retryHooks({ store, hooks, log, resolve: changes.resolve }, now, limit),
+    };
   }
 
   async function handle(request: Request, ctx?: WaitUntil): Promise<Response> {
@@ -312,7 +253,6 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           id,
           ...(action === "rename" && typeof sent.newId === "string" ? { newId: sent.newId } : {}),
           action,
-          trigger: "request",
           changeId: typeof changeId === "string" ? changeId : null,
           before: await changes.pageOf(id),
         };
@@ -375,21 +315,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
   return {
     matches: (request) => insidePrefix(new URL(request.url).pathname),
     handle,
-    runSchedules,
-    async runSchedulesOrThrow(options) {
-      const run = await runSchedules(options);
-      if (run.failed > 0) {
-        const errors = failures.get(run) ?? [];
-        // When every failure was the database being down, the cause carries its message, so site-runtime's runJobs
-        // records the job failed for /health as a warning, not an error report; each schedule is tried again next pass.
-        const down = errors.length === run.failed && errors.every(isDatabaseDown);
-        throw new Error(
-          `${run.failed} site API schedule(s) failed`,
-          down ? { cause: errors[0] } : undefined,
-        );
-      }
-      return run;
-    },
+    runMaintenance,
     // HEAD as well, so a link checker's HEAD meets the same noindex answer as a browser's GET.
     matchesPreviewLink: (request) =>
       (request.method === "GET" || request.method === "HEAD") &&

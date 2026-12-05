@@ -56,7 +56,6 @@ export function capabilitiesOf(
     ...(adapter.media?.suggestFile ? { mediaUploadSuggestions: true } : {}),
     ...(adapter.mentions ? { mentions: true } : {}),
     ...(adapter.mentions?.reset ? { mentionReset: true } : {}),
-    ...(adapter.schedules ? { scheduledUpdates: true } : {}),
     ...(options.store
       ? { replay: true, previewLinks: true, previewLinkHours: { max: PREVIEW_LINK_MAX_HOURS } }
       : {}),

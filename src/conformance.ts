@@ -338,28 +338,6 @@ export async function runConformance(config: ConformanceConfig): Promise<Conform
         );
       },
     );
-    await check(
-      "schedule read and cancel of an unknown id: refused, or not implemented where the site has no scheduled updates",
-      async () => {
-        const path = `${origin}${PREFIX}/content/${PROBE_ID}/schedule`;
-        const offered = (meta as MetaType | null)?.capabilities.scheduledUpdates === true;
-        let answer = "";
-        for (const response of [
-          await doFetch(path, { headers: auth }),
-          await doFetch(`${path}?expectedVersion=${STALE_VERSION}&changeId=${probe()}`, {
-            method: "DELETE",
-            headers: auth,
-          }),
-        ])
-          answer = await expectUnknownId(
-            response,
-            offered,
-            "unknown schedule",
-            "schedule on a site without scheduled updates",
-          );
-        return answer;
-      },
-    );
   }
 
   const capabilities = (meta as MetaType | null)?.capabilities;

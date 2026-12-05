@@ -1,4 +1,9 @@
-import { type ContentSource, type Permissions } from "../src/admin.js";
+import {
+  type ContentSource,
+  type HeldSchedule,
+  type Permissions,
+  type ScheduleStore,
+} from "../src/admin.js";
 import { localClient, type SiteClient } from "../src/client.js";
 import { memoryAdapter, type MemoryAdapterOptions } from "../src/testing.js";
 
@@ -55,4 +60,27 @@ export async function upload(client: SiteClient, name: string) {
     decorative: true,
     changeId: `u-${name.replace(/\W/g, "")}`,
   });
+}
+
+/** The schedules a host holds, in memory, as Carrel keeps them: an update carries its text. */
+export function heldSchedules(): ScheduleStore & {
+  held: Map<string, HeldSchedule & { source: string | null }>;
+} {
+  const held = new Map<string, HeldSchedule & { source: string | null }>();
+  return {
+    held,
+    list: async () => [...held.values()],
+    get: async (id) => held.get(id) ?? null,
+    move: async (id, publishAt) => {
+      const row = held.get(id);
+      if (!row) return null;
+      held.set(id, { ...row, publishAt });
+      return { ...row, publishAt };
+    },
+    cancel: async (id) => {
+      const row = held.get(id) ?? null;
+      held.delete(id);
+      return row;
+    },
+  };
 }

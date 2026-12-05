@@ -4,7 +4,19 @@
 // `SITE_API_STORE_SQL` as its next migration. Exported as `@dustinedwards/site-api/store`.
 
 import { siteApiLog } from "./log.js";
-import type { D1Like } from "./schedules.js";
+
+/** The part of a D1 prepared statement this uses, so a site passes its binding straight in. */
+export interface D1StatementLike {
+  bind(...values: unknown[]): D1StatementLike;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
+
+/** The part of a D1 database binding this uses. */
+export interface D1Like {
+  prepare(sql: string): D1StatementLike;
+}
 
 /** One write as the store holds it: claimed and running, or done with the answer it gave. */
 export interface StoredWrite {

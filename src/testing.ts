@@ -46,14 +46,12 @@ export function memoryAdapter(options: MemoryAdapterOptions = {}): SiteAdapter &
     origin: "https://memory.example",
   };
   const now = options.now ?? (() => new Date());
-  const { store, redirects, transcripts, deletedContent, content, schedulesAdapter } =
-    memoryContent(options, now);
+  const { store, redirects, transcripts, deletedContent, content } = memoryContent(options, now);
   const { mediaStore, deleted, mediaAdapter } = memoryMedia(options, store, now);
   const { mentionStore, purged, receiveMention, mentionsAdapter } = memoryMentions(options, now);
 
   return {
     site,
-    ...(schedulesAdapter ? { schedules: schedulesAdapter } : {}),
     mentionStore,
     purged,
     receiveMention,

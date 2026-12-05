@@ -23,7 +23,8 @@ import {
   eachItem,
   actingClient,
 } from "./kit.js";
-import type { ContentFilter, ContentStatus, SortDir } from "../contract.js";
+import type { ContentFilter, SortDir } from "../contract.js";
+import type { PostStatus } from "./kit.js";
 import type { PostRow, PostSort } from "./posts/data.js";
 import { POST_INTENTS, hasTrash, type PostIntent } from "./posts/data.js";
 import { applyPostIntent, type PostRun } from "./posts/items.js";
@@ -58,6 +59,8 @@ export async function runPostsIntent(
         ? "publish"
         : "edit";
   if (!source.can[need]) return refused(NOT_YOURS[need]);
+  if ((intent === "reschedule" || intent === "cancel-schedule") && !source.schedules)
+    return refused("Nothing is scheduled here.");
   // Rename and a preview link name one post, and a rename one new id for it.
   if ((intent === "rename" || intent === "preview-link") && texts(input, "ids").length !== 1)
     return refused("Choose one post.");
@@ -279,7 +282,7 @@ export { liveSaveWarning, loadPosts, loadScheduledUpdate, readPostQuery } from "
 
 export interface PostQuery {
   q?: string;
-  status?: ContentStatus;
+  status?: PostStatus;
   kind?: string;
   tag?: string;
   /** Where the site filters by them: one of the post's authors, and a published range in whole days (YYYY-MM-DD, both included). */
@@ -303,10 +306,10 @@ export interface PostsData {
     /** True when the rows were sorted on this page only, because the site's list does not sort. */
     sortedOnPage?: boolean;
   };
-  counts?: Partial<Record<ContentStatus | "all" | "trash", number>>;
+  counts?: Partial<Record<PostStatus | "all" | "trash", number>>;
   kinds: string[];
   /**
-   * `scheduledUpdates`: the site keeps an update waiting on a live post, so reschedule and cancel work on it.
+   * `schedule` and `scheduledUpdates`: the host holds schedules (`ContentSource.schedules`), so reschedule and cancel work.
    * `trash`, `rename` and `previewLinks` as the site's capabilities say, the list `filters` it applies, and the
    * `authors` on this page for the Author select.
    */

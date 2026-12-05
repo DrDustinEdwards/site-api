@@ -10,6 +10,9 @@ import {
   type MediaUse,
 } from "../contract.js";
 
+/** A post's status as the list shows it: a draft with a publish held for it is `scheduled`. */
+export type PostStatus = "draft" | "scheduled" | "published";
+
 /** What this person may do on this site. The kit refuses an intent the person may not run, whatever the form says. */
 export interface Permissions {
   /** Tag, duplicate, upload, edit alt text and tags, trash and restore. */
@@ -27,6 +30,30 @@ export interface RowNote {
   tone?: "info" | "warning";
 }
 
+/**
+ * One post's schedule, which the host holds: Carrel keeps every scheduled publish and update and sends it to the site
+ * at its time, so a site never holds a post the public may not see yet.
+ */
+export interface HeldSchedule {
+  id: string;
+  /** publish: a draft goes live at the time. update: a live post's waiting text replaces it then. */
+  kind: "publish" | "update";
+  publishAt: string;
+  scheduledAt: string;
+}
+
+/** The schedules the host holds for this site (`ContentSource.schedules`). */
+export interface ScheduleStore {
+  /** Every schedule held for the site. */
+  list(): Promise<HeldSchedule[]>;
+  /** One post's schedule, with an update's waiting text (null for a publish, which sends the site's draft); null when none. */
+  get(id: string): Promise<(HeldSchedule & { source: string | null }) | null>;
+  /** Moves a post's schedule to a new time, keeping its text. null when nothing is scheduled. */
+  move(id: string, publishAt: string): Promise<HeldSchedule | null>;
+  /** Drops a post's schedule. null when nothing was scheduled. */
+  cancel(id: string): Promise<HeldSchedule | null>;
+}
+
 export interface ContentSource {
   site: { id: string; name: string; origin: string };
   /** createSiteClient({ baseUrl, key }) in Carrel; localClient(adapter) in a site's own admin. */
@@ -36,8 +63,20 @@ export interface ContentSource {
   editorHref(id: string): string;
   /** Optional: where a row's scheduled update is shown, its source beside the live one. Defaults to the editor. */
   scheduleHref?(id: string): string;
-  /** Optional: a faster list than the site's own, such as Carrel's search index. Same answer as client.list. */
-  postIndex?: { list(query: Partial<ListQuery> & { limit: number }): Promise<ContentList> };
+  /**
+   * Optional: the schedules the host holds (Carrel's). Absent: nothing is scheduled, and the list offers no
+   * reschedule or cancel.
+   */
+  schedules?: ScheduleStore;
+  /**
+   * Optional: a faster list than the site's own, such as Carrel's search index. Same answer as client.list, and it
+   * takes `scheduled` too: the drafts with a publish held for them (a `draft` list leaves those out).
+   */
+  postIndex?: {
+    list(
+      query: Partial<Omit<ListQuery, "status">> & { limit: number; status?: PostStatus },
+    ): Promise<ContentList>;
+  };
   /** Optional: notes per post id, for the rows on this page. */
   notes?(ids: string[]): Promise<Record<string, RowNote[]>>;
   /** Optional: how many posts the host has something waiting on (Carrel's AI drafts), for summary(). */
@@ -65,14 +104,12 @@ export function actingClient(client: SiteClient, actor: { name: string } | undef
     ...client,
     saveDraft: (id, input) => client.saveDraft(id, { ...input, actor }),
     publish: (id, input) => client.publish(id, { ...input, actor }),
-    schedule: (id, input) => client.schedule(id, { ...input, actor }),
     unpublish: (id, input) => client.unpublish(id, { ...input, actor }),
     setTags: (id, input) => client.setTags(id, { ...input, actor }),
     rename: (id, input) => client.rename(id, { ...input, actor }),
     trash: (id, input) => client.trash(id, { ...input, actor }),
     restore: (id, input) => client.restore(id, { ...input, actor }),
     delete: (id, input) => client.delete(id, { ...input, ...name }),
-    cancelSchedule: (id, input) => client.cancelSchedule(id, { ...input, ...name }),
     previewLinks: {
       ...client.previewLinks,
       create: (input) => client.previewLinks.create({ ...input, actor }),
