@@ -65,14 +65,16 @@ const ADDED: Record<string, string[]> = withV0220(
         "mediaTransform",
         "mediaUsage",
         "mentionReset",
+        "scheduledUpdates",
         "insightNotFound",
       ].sort(),
       MediaItem: ["caption", "focus", ...V0130_ITEM].sort(),
       MediaDetail: ["caption", "focus", "twins", ...V0130_ITEM].sort(),
       MediaUploadQuery: ["resize"],
       Meta: [],
-      ContentSummary: ["tags", "version"],
-      ContentDoc: ["tags"],
+      ContentSummary: ["scheduledUpdate", "tags", "version"],
+      ContentDoc: ["scheduledUpdate", "tags"],
+      WriteResult: ["scheduledUpdate"],
       ListQuery: ["dir", "sort"],
       ContentList: ["sorted", "total"],
       MediaListQuery: ["changedSince", "dir", "kind", "lens", "orientation", "sort"],
@@ -100,13 +102,14 @@ describe("the v0.5.0 contract", () => {
     expect(V050.schemaHash).toBe(
       "ec6a11c73e583361280e77801084b0c566f815a2e9675e21c1d9d622084db86c",
     );
-    // 29 recorded; v0.53.0 took the schedule route out (test/additive.ts).
-    expect(V050.routes.length).toBe(28);
+    expect(V050.routes.length).toBe(29);
   });
 
   it("keeps every v0.5.0 route exactly (the upload's answer named MediaUploadResult from v0.13.0), and adds only the routes later versions name", () => {
     expect(routesKept(V050)).toEqual([
       "PUT /content/:id/tags",
+      "GET /content/:id/schedule",
+      "DELETE /content/:id/schedule",
       "POST /media/import",
       "PUT /media/:id/focus",
       "PUT /media/:id/caption",
@@ -149,6 +152,9 @@ describe("the v0.5.0 contract", () => {
   it("adds only the new schemas v0.6.0, v0.10.0, v0.13.0, v0.16.0 and v0.17.0 name", () => {
     const v060 = ["ContentTag", "ContentTagsInput", "ContentTags", "MediaLens", "SortDir"];
     const v0100 = [
+      "ScheduleCancelQuery",
+      "ScheduledUpdate",
+      "ScheduledUpdateSummary",
       "MediaCaption",
       "MediaCaptionInput",
       "MediaFocus",

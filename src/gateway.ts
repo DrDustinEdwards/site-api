@@ -1,6 +1,7 @@
 // The site API as every site mounts it: one standard set of publish hooks, and one gateway step for
-// site-runtime ./worker: IndexNow and webmentions, so a site writes none of it.
+// site-runtime ./worker: purge, IndexNow and webmentions, so a site writes none of it.
 import { submitIndexNow } from "@drdustinedwards/site-helpers/indexnow";
+import { schedulePurgeHook } from "@dustinedwards/site-runtime/edge-cache";
 import { indexNowHook, type PublishHook } from "./hooks.js";
 import { PREFIX } from "./contract.js";
 import {
@@ -10,13 +11,16 @@ import {
   type SiteApiConfig,
   type WaitUntil,
 } from "./server.js";
-import { d1SiteApiStore, type D1Like } from "./store.js";
+import type { D1Like } from "./schedules.js";
+import { d1SiteApiStore } from "./store.js";
 import { webmentionHook } from "./webmention.js";
 
 /** The standard hooks, by name, for a site that adapts one (a one-page site sends its webmentions as the page). */
 export interface StandardHooks {
   /** Tells IndexNow a page changed; absent for a site with no IndexNow key yet. */
   indexNow?: PublishHook;
+  /** Purges the stored pages after a schedule puts a change live (site-runtime ./edge-cache). */
+  purge: PublishHook;
   /** Sends the webmentions a changed page's links are owed. */
   webmention: PublishHook;
 }
@@ -26,7 +30,7 @@ export interface StandardSiteApiOptions extends Pick<SiteApiConfig, "adapter" | 
   db: D1Like;
   /** The production origin and the site's IndexNow key (Prelum's submitIndexNow sends nothing from another origin). */
   indexNow?: { origin: string; key: string };
-  /** The hooks to run, from the standard ones (an absent one is left out); default IndexNow and webmentions. */
+  /** The hooks to run, from the standard ones (an absent one is left out); default IndexNow, the purge and webmentions. */
   hooks?: (standard: StandardHooks) => (PublishHook | undefined)[];
 }
 
@@ -37,11 +41,12 @@ export function standardSiteApi(options: StandardSiteApiOptions): SiteApi {
     ...(options.indexNow
       ? { indexNow: indexNowHook({ submit: submitIndexNow, ...options.indexNow }) }
       : {}),
+    purge: schedulePurgeHook(),
     webmention: webmentionHook({ store }),
   };
-  const hooks = (options.hooks?.(standard) ?? [standard.indexNow, standard.webmention]).filter(
-    (hook): hook is PublishHook => hook !== undefined,
-  );
+  const hooks = (
+    options.hooks?.(standard) ?? [standard.indexNow, standard.purge, standard.webmention]
+  ).filter((hook): hook is PublishHook => hook !== undefined);
   return createSiteApi({
     adapter: options.adapter,
     key: options.key,

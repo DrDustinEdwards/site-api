@@ -123,8 +123,7 @@ describe("the v0.12.0 contract", () => {
     expect(V0120.schemaHash).toBe(
       "6672826e05c67023341bcf883438dd9691a185f734937a4373f79117be77df41",
     );
-    // 35 recorded; v0.53.0 took the three schedule routes out (test/additive.ts).
-    expect(V0120.routes.length).toBe(32);
+    expect(V0120.routes.length).toBe(35);
   });
 
   it("keeps every v0.12.0 route exactly, but the upload's answer named MediaUploadResult, and adds only the v0.13.0 media routes and the v0.16.0 404 report", () => {

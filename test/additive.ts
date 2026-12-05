@@ -21,46 +21,10 @@ export type Contract = {
   schemas: Record<string, JsonSchema>;
 };
 
-/**
- * The one break: v0.53.0 took scheduling out of the contract, since Carrel now holds a scheduled post and sends it at
- * its time. Each earlier contract is read without the schedule routes, their bodies, the `scheduled` status and the
- * schedule properties, and every other rule here still holds against it.
- */
-const UNSCHEDULED = {
-  routes: ["/content/:id/schedule"],
-  schemas: ["ScheduleInput", "ScheduledUpdate", "ScheduledUpdateSummary", "ScheduleCancelQuery"],
-  properties: ["publishAt", "scheduledUpdate", "scheduledUpdates"],
-};
-
-function unscheduled(node: unknown): unknown {
-  if (Array.isArray(node)) return node.filter((v) => v !== "scheduled").map(unscheduled);
-  if (node === null || typeof node !== "object") return node;
-  return Object.fromEntries(
-    Object.entries(node as Record<string, unknown>)
-      .filter(([key]) => !UNSCHEDULED.properties.includes(key))
-      .map(([key, value]) => [
-        key,
-        key === "required" && Array.isArray(value)
-          ? value.filter((v) => !UNSCHEDULED.properties.includes(v as string))
-          : unscheduled(value),
-      ]),
-  );
-}
-
-export const fixture = (version: string): Contract => {
-  const raw = JSON.parse(
+export const fixture = (version: string) =>
+  JSON.parse(
     readFileSync(new URL(`./fixtures/contract-v${version}.json`, import.meta.url), "utf8"),
   ) as Contract;
-  return {
-    ...raw,
-    routes: raw.routes.filter((r) => !UNSCHEDULED.routes.includes(r.path!)),
-    schemas: Object.fromEntries(
-      Object.entries(raw.schemas)
-        .filter(([name]) => !UNSCHEDULED.schemas.includes(name))
-        .map(([name, schema]) => [name, unscheduled(schema) as JsonSchema]),
-    ),
-  };
-};
 
 export const changedSince =
   (earlier: Contract, later: Contract) =>

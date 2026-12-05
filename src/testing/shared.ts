@@ -13,12 +13,17 @@ import type {
   MentionStatus,
   NotFoundRow,
   Revision,
+  ScheduledUpdate,
   SiteInfo,
 } from "../contract.js";
 
 export interface Stored {
   doc: ContentDoc;
   history: Array<{ revision: Revision; source: string }>;
+  /** The update waiting on a live item, kept beside it as a site's own table would. */
+  pending?: ScheduledUpdate;
+  /** The change that scheduled a scheduled item, which its publish is recorded under. */
+  scheduleChangeId?: string;
 }
 
 export interface MemoryAdapterOptions {
@@ -62,6 +67,8 @@ export interface MemoryAdapterOptions {
   mentions?: boolean;
   /** false for a mentions group with no reset: a reset then answers 501. On by default. */
   mentionReset?: boolean;
+  /** false for a site with no scheduled updates: reading and canceling a schedule answer 501. On by default. */
+  schedules?: boolean;
   /** The site's counted 404s, as report rows most hits first. Absent: the site reports none, and the route answers 501. */
   notFound?: NotFoundRow[];
 }
@@ -139,6 +146,8 @@ export function titleOf(source: string, id: string): string {
 export interface WriteChanges {
   source?: string;
   status: ContentStatus;
+  publishAt?: string | null;
+  pending?: ScheduledUpdate | null;
   publishedAt?: string;
   redate?: string;
   trashedAt?: string | null;
