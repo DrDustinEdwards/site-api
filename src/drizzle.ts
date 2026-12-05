@@ -133,16 +133,3 @@ export const hookRuns = sqliteTable(
   },
   (t) => [index("hook_runs_change").on(t.changeId), index("hook_runs_at").on(t.at)],
 );
-
-/** ./schedules SCHEDULED_UPDATES_SQL: an update Carrel scheduled on a live item, one per item. */
-export const scheduledUpdates = sqliteTable(
-  "scheduled_updates",
-  {
-    contentId: text("content_id").primaryKey(),
-    source: text("source").notNull(),
-    publishAt: text("publish_at").notNull(),
-    changeId: text("change_id").notNull(),
-    scheduledAt: text("scheduled_at").notNull(),
-  },
-  (t) => [index("scheduled_updates_due").on(t.publishAt)],
-);

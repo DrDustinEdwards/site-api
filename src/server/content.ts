@@ -9,7 +9,6 @@ import {
   NotFoundError,
   RefusedError,
   transcriptVersion,
-  VersionConflictError,
   type SiteAdapter,
 } from "../adapter.js";
 import {
@@ -33,9 +32,6 @@ import {
   RevisionList,
   RevisionSource,
   SaveDraftInput,
-  ScheduleCancelQuery,
-  ScheduleInput,
-  ScheduledUpdate,
   TranscriptInput,
   TranscriptWriteResult,
   UnpublishInput,
@@ -76,7 +72,7 @@ export function contentRoutes(
   const id = (m: RegExpMatchArray) => pathParam(m[1], ContentId, "content id");
 
   // A feature image with no alt text blocks the text going out, as the share image's does in Carrel's
-  // gate: a publish, a schedule, or a save to a live item. Only where the site lists featureImage; a decorative one passes.
+  // gate: a publish, or a save to a live item. Only where the site lists featureImage; a decorative one passes.
   const postFields = adapter.content.postFields ?? [];
   async function altGate(contentId: string, source: string | undefined) {
     if (!postFields.includes("featureImage")) return;
@@ -170,74 +166,16 @@ export function contentRoutes(
                 "not-implemented",
                 "This site does not set the date a post is published under.",
               );
-            // A minute's grace for the caller's clock; a later date is a schedule, which says when the post goes live.
+            // A minute's grace for the caller's clock. A post for later is held by Carrel, which publishes it at its time.
             if (Date.parse(input.publishedAt) > Date.now() + 60_000)
               throw new BadRequest(
                 "invalid",
-                "publishedAt is in the future. To publish later, schedule it.",
+                "publishedAt is in the future. To publish later, schedule it in Carrel.",
               );
           }
           await altGate(i, input.source);
           return adapter.content.publish(i, input);
         }),
-    },
-    {
-      method: "POST",
-      pattern: new RegExp(`^/content/${ID}/schedule$`),
-      run: (m, _u, r) =>
-        write(m, r, async (i, req) => {
-          const input = await readBody(req, ScheduleInput);
-          const current = await adapter.content.get(i);
-          await altGate(i, input.source ?? current?.source);
-          // A live item keeps being served, and the schedule is an update that replaces it at the time.
-          if (current?.status !== "published") {
-            if (!adapter.content.schedule)
-              throw new RefusedError("This site holds no scheduled posts: Carrel holds them.");
-            return adapter.content.schedule(i, input);
-          }
-          if (current.version !== input.expectedVersion)
-            throw new VersionConflictError(current.version);
-          if (!adapter.schedules) {
-            throw new RefusedError(
-              "This site cannot schedule an update to a live post: scheduling it would take the post off the site until then. Publish the change now, or unpublish first.",
-            );
-          }
-          const { publishAt, expectedVersion, changeId, actor } = input;
-          return adapter.schedules.update(i, {
-            source: input.source ?? current.source,
-            publishAt,
-            expectedVersion,
-            changeId,
-            ...(actor ? { actor } : {}),
-          });
-        }),
-    },
-    {
-      method: "GET",
-      pattern: new RegExp(`^/content/${ID}/schedule$`),
-      run: async (m) => {
-        const contentId = id(m);
-        if (!adapter.schedules)
-          return notImplemented("This site does not schedule updates to live posts.");
-        const update = await adapter.schedules.get(contentId);
-        if (!update) throw new NotFoundError("Nothing is scheduled for this item.");
-        return answer(ScheduledUpdate, update, "scheduled update");
-      },
-    },
-    {
-      method: "DELETE",
-      query: true,
-      pattern: new RegExp(`^/content/${ID}/schedule$`),
-      run: async (m, url) => {
-        const contentId = id(m);
-        if (!adapter.schedules)
-          return notImplemented("This site does not schedule updates to live posts.");
-        return answer(
-          WriteResult,
-          await adapter.schedules.cancel(contentId, withActor(readQuery(url, ScheduleCancelQuery))),
-          "schedule cancel",
-        );
-      },
     },
     {
       method: "POST",

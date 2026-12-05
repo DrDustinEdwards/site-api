@@ -29,7 +29,6 @@ describe("client round trip", () => {
         contentTranscript: false,
         contentExtras: false,
         mentions: false,
-        schedules: false,
       }),
     );
     expect((await c.meta()).capabilities).toEqual({
@@ -76,23 +75,16 @@ describe("client round trip", () => {
     });
     expect(unpublished.status).toBe("draft");
 
-    const scheduled = await c.schedule("series-part-1", {
-      expectedVersion: unpublished.version,
-      changeId: "chg-5",
-      publishAt: "2030-01-01T09:00:00-06:00",
-    });
-    expect(scheduled.status).toBe("scheduled");
-
-    const list = await c.list({ status: "scheduled" });
+    const list = await c.list({ status: "draft" });
     expect(list.items.map((i) => i.id)).toEqual(["series-part-1"]);
     expect(await c.list({ q: "revised" })).toMatchObject({ items: [{ id: "series-part-1" }] });
 
     const revisions = await c.revisions("series-part-1");
-    expect(revisions.items).toHaveLength(5);
-    expect(revisions.items[0]!.message).toContain("chg-5");
+    expect(revisions.items).toHaveLength(4);
+    expect(revisions.items[0]!.message).toContain("chg-4");
 
     const diff = await c.diff("series-part-1", created.version);
-    expect(diff.to).toBe(scheduled.version);
+    expect(diff.to).toBe(unpublished.version);
     expect(diff.patch).toContain("-First words.");
     expect(diff.patch).toContain("+First words, revised.");
   });

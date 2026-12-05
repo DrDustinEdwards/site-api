@@ -14,7 +14,7 @@ export const REPLAYED = /^\/(content|media|mentions)(\/|$)/;
 /** A claim still running after this long was left by a request that died before it answered: a retry takes it over. */
 const STALE_CLAIM_MS = 2 * 60 * 1000;
 
-/** How long an answer is kept for retries; `runSchedules` prunes older ones. */
+/** How long an answer is kept for retries; `runMaintenance` prunes older ones. */
 export const REPLAY_DAYS = 7;
 
 /**

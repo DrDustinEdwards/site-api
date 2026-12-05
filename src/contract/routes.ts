@@ -1,6 +1,6 @@
 /**
  * Every route, relative to PREFIX. A route's existence is part of the contract even before a site implements it: a group
- * or an optional write the site's adapter lacks answers 501. The media group and its optional writes, mentions, schedules,
+ * or an optional write the site's adapter lacks answers 501. The media group and its optional writes, mentions,
  * insight, content rename and trash, preview links and the model's suggestions each work this way.
  */
 export const ROUTES = [
@@ -25,13 +25,6 @@ export const ROUTES = [
     method: "POST",
     path: "/content/:id/publish",
     request: "PublishInput",
-    response: "WriteResult",
-  },
-  {
-    group: "content",
-    method: "POST",
-    path: "/content/:id/schedule",
-    request: "ScheduleInput",
     response: "WriteResult",
   },
   {
@@ -67,14 +60,6 @@ export const ROUTES = [
     method: "PUT",
     path: "/content/:id/tags",
     request: "ContentTagsInput",
-    response: "WriteResult",
-  },
-  { group: "content", method: "GET", path: "/content/:id/schedule", response: "ScheduledUpdate" },
-  {
-    group: "content",
-    method: "DELETE",
-    path: "/content/:id/schedule",
-    query: "ScheduleCancelQuery",
     response: "WriteResult",
   },
   {
