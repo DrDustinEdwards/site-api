@@ -1,5 +1,11 @@
 # @dustinedwards/site-api
 
+## 0.54.0
+
+### Minor Changes
+
+- Scheduling has moved to Carrel (0.53 began it): it holds a scheduled post (or a live post's waiting update) and publishes it when its time comes, so a site never stores a post the public may not see yet. Removed: the `/content/:id/schedule` routes, `ScheduleInput`, `ScheduledUpdate`, `ScheduledUpdateSummary` and `ScheduleCancelQuery`, the `scheduled` status, `publishAt` and `scheduledUpdate` on content, `capabilities.scheduledUpdates`, the adapter's `schedule` and `schedules`, `SchedulesAdapter` and `DueSchedule`, `./schedules` (`d1ScheduledUpdates`, `SCHEDULED_UPDATES_SQL`; `utc` stays at the root, and `D1Like` and `D1StatementLike` are now in `./store`), the `scheduledUpdates` Drizzle mirror, the client's `schedule`, `scheduledUpdate` and `cancelSchedule`, the `schedule` and `unschedule` hook actions, `PublishEvent.trigger`, and the standard `purge` hook (a request's write is purged by `purgeAfterWrite`). `PublishEvent.path` and `url` are never null. `runSchedules` and `runSchedulesOrThrow` are removed: a site's cron calls `runMaintenance`, and `SCHEDULE_BATCH_LIMIT` becomes `MAINTENANCE_BATCH_LIMIT`. A publish with a future `publishedAt` is still refused. The posts kit takes the host's schedules as `ContentSource.schedules` (`ScheduleStore`, `HeldSchedule`): a draft with a publish held is listed as `scheduled`, and reschedule, cancel, unpublish, trash and delete act on what the host holds. `liveSaveWarning(status, held)` takes the status and the held schedule, and the kit's fallback to a site's own schedules (0.53) is gone.
+
 ## 0.53.0
 
 ### Minor Changes
