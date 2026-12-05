@@ -82,6 +82,11 @@ export function contentFiltersOf(adapter: SiteAdapter): ContentFilter[] {
   return CONTENT_FILTERS.filter((f) => offered.has(f));
 }
 
+/** UTC ISO text, so every stored time compares as text and a time written with an offset matches itself. */
+export function utc(time: string | Date): string {
+  return new Date(time).toISOString();
+}
+
 /**
  * A content version made from the fields that identify an item's own content: the first 32 hex
  * characters of the SHA-256 of their JSON. For a site with no version column; pass the same fields,
