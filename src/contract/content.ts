@@ -47,7 +47,8 @@ export const ContentSummary = z.object({
   status: ContentStatus,
   /** The public path once published, such as /blog/some-post; null while never published. */
   path: z.string().startsWith("/").nullable(),
-  publishAt: Timestamp.nullable(),
+  /** When a scheduled item goes live. Absent: the site holds no schedules (Carrel holds them). */
+  publishAt: Timestamp.nullable().optional(),
   publishedAt: Timestamp.nullable(),
   updatedAt: Timestamp.nullable(),
   /** The item's version, so a row's action needs no read first. Optional: a site may leave it out. */

@@ -21,10 +21,31 @@ export type Contract = {
   schemas: Record<string, JsonSchema>;
 };
 
-export const fixture = (version: string) =>
-  JSON.parse(
+/**
+ * The one loosening: v0.53.0 made a summary's `publishAt` optional, since Carrel now holds scheduled posts and a site
+ * that holds none leaves it out. Each earlier contract is read with `publishAt` not required; every other rule holds.
+ */
+function publishAtOptional(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(publishAtOptional);
+  if (node === null || typeof node !== "object") return node;
+  // A summary is the object whose properties name its status; ScheduleInput's publishAt stays required.
+  const summary = "status" in (((node as JsonSchema).properties as object | undefined) ?? {});
+  return Object.fromEntries(
+    Object.entries(node as Record<string, unknown>).map(([key, value]) => [
+      key,
+      summary && key === "required" && Array.isArray(value)
+        ? value.filter((v) => v !== "publishAt")
+        : publishAtOptional(value),
+    ]),
+  );
+}
+
+export const fixture = (version: string): Contract => {
+  const raw = JSON.parse(
     readFileSync(new URL(`./fixtures/contract-v${version}.json`, import.meta.url), "utf8"),
   ) as Contract;
+  return { ...raw, schemas: publishAtOptional(raw.schemas) as Contract["schemas"] };
+};
 
 export const changedSince =
   (earlier: Contract, later: Contract) =>
