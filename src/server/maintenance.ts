@@ -59,7 +59,7 @@ export async function retryHooks(
 }
 
 // The content trash's own end: items trashed more than TRASH_DAYS ago go for good, through the adapter's
-// delete with the version listed, so one changed since is refused and left. Each on its own, like a schedule.
+// delete with the version listed, so one changed since is refused and left. Each on its own, like a hook retry.
 export async function emptyTrash(
   { adapter, log }: { adapter: SiteAdapter; log: Log },
   now: Date,

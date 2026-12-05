@@ -64,8 +64,8 @@ export interface ContentSource {
   /** Optional: where a row's scheduled update is shown, its source beside the live one. Defaults to the editor. */
   scheduleHref?(id: string): string;
   /**
-   * Optional: the schedules the host holds (Carrel's). Absent: the site's own schedules, read through its schedule
-   * routes, until site-api removes them.
+   * Optional: the schedules the host holds (Carrel's). Absent: nothing is scheduled, and the list offers no
+   * reschedule or cancel.
    */
   schedules?: ScheduleStore;
   /**
@@ -104,14 +104,12 @@ export function actingClient(client: SiteClient, actor: { name: string } | undef
     ...client,
     saveDraft: (id, input) => client.saveDraft(id, { ...input, actor }),
     publish: (id, input) => client.publish(id, { ...input, actor }),
-    schedule: (id, input) => client.schedule(id, { ...input, actor }),
     unpublish: (id, input) => client.unpublish(id, { ...input, actor }),
     setTags: (id, input) => client.setTags(id, { ...input, actor }),
     rename: (id, input) => client.rename(id, { ...input, actor }),
     trash: (id, input) => client.trash(id, { ...input, actor }),
     restore: (id, input) => client.restore(id, { ...input, actor }),
     delete: (id, input) => client.delete(id, { ...input, ...name }),
-    cancelSchedule: (id, input) => client.cancelSchedule(id, { ...input, ...name }),
     previewLinks: {
       ...client.previewLinks,
       create: (input) => client.previewLinks.create({ ...input, actor }),

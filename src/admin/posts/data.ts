@@ -84,28 +84,14 @@ async function heldSchedules(source: ContentSource): Promise<Map<string, HeldSch
   return new Map((source.schedules ? await source.schedules.list() : []).map((h) => [h.id, h]));
 }
 
-/**
- * A draft with a publish held for it is scheduled; a live post with an update held keeps its status. A host that holds
- * no schedules shows the site's own, until site-api removes them.
- */
+/** A draft with a publish held for it is scheduled; a live post with an update held keeps its status. */
 function postRow(
   source: ContentSource,
   item: ContentSummary & { version?: string; tags?: string[] },
   held: HeldSchedule | undefined,
 ): PostRow {
-  const onSite = !source.schedules;
-  const publish = onSite
-    ? item.status === "scheduled" && item.publishAt
-      ? { publishAt: item.publishAt }
-      : undefined
-    : item.status === "draft" && held?.kind === "publish"
-      ? held
-      : undefined;
-  const update = onSite
-    ? (item.scheduledUpdate ?? undefined)
-    : item.status === "published" && held?.kind === "update"
-      ? held
-      : undefined;
+  const publish = item.status === "draft" && held?.kind === "publish" ? held : undefined;
+  const update = item.status === "published" && held?.kind === "update" ? held : undefined;
   return {
     id: item.id,
     title: item.title || item.id,
@@ -162,23 +148,17 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
   const held = await heldSchedules(source);
   // A host's own index answers only the plain list; a filtered one comes from the site, which says what it applied.
   const index = Object.keys(onSite).length > 0 ? undefined : source.postIndex;
-  // Where the host holds schedules, the site knows no scheduled post, only drafts: it is asked for drafts, and the page
-  // keeps the scheduled ones. `hostHolds` false: the site's own schedules, until site-api removes them.
-  const hostHolds = source.schedules !== undefined && !index;
-  const lister =
-    index ??
-    (!hostHolds
-      ? source.client
-      : {
-          list: ({
-            status,
-            ...q
-          }: Partial<Omit<ListQuery, "status">> & { limit: number; status?: PostStatus }) =>
-            source.client.list({
-              ...q,
-              ...(status ? { status: status === "scheduled" ? ("draft" as const) : status } : {}),
-            }),
-        });
+  // The site knows no scheduled post, only drafts: it is asked for drafts, and the page keeps the scheduled ones.
+  const lister = index ?? {
+    list: ({
+      status,
+      ...q
+    }: Partial<Omit<ListQuery, "status">> & { limit: number; status?: PostStatus }) =>
+      source.client.list({
+        ...q,
+        ...(status ? { status: status === "scheduled" ? ("draft" as const) : status } : {}),
+      }),
+  };
   const base = {
     ...(query.q ? { q: query.q } : {}),
     ...(query.sort ? { sort: query.sort, ...(query.dir ? { dir: query.dir } : {}) } : {}),
@@ -191,9 +171,8 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
     ...(query.cursor ? { cursor: query.cursor } : {}),
   });
   let rows = list.items.map((item) => postRow(source, item, held.get(item.id)));
-  if (hostHolds && query.status === "scheduled")
-    rows = rows.filter((r) => r.status === "scheduled");
-  if (hostHolds && query.status === "draft") rows = rows.filter((r) => r.status !== "scheduled");
+  if (!index && query.status === "scheduled") rows = rows.filter((r) => r.status === "scheduled");
+  if (!index && query.status === "draft") rows = rows.filter((r) => r.status !== "scheduled");
   const kinds = [...new Set(rows.map((r) => r.kind))].sort();
   const authors = [...new Set(rows.flatMap((r) => r.authors ?? []))].sort();
   if (query.kind && !onSite.kind) rows = rows.filter((r) => r.kind === query.kind);
@@ -217,7 +196,7 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
       Promise.all(
         statuses.map((status) =>
           // The site's drafts hold the scheduled ones: those are counted from what the host holds.
-          hostHolds && status === "scheduled"
+          !index && status === "scheduled"
             ? Promise.resolve(null)
             : lister.list({ limit: 1, ...search, status }),
         ),
@@ -225,7 +204,7 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
       trash ? source.client.list({ limit: 1, ...search, trashed: true }) : null,
     ]);
     const counted = statuses.map((status, i) => totals[i]?.total ?? 0);
-    if (hostHolds) {
+    if (!index) {
       const scheduled = [...held.values()].filter((h) => h.kind === "publish").length;
       counted[0] = Math.max(0, counted[0]! - scheduled);
       counted[1] = scheduled;
@@ -254,10 +233,10 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
     kinds,
     offers: {
       delete: capabilities.contentDelete === true,
-      schedule: true,
+      schedule: source.schedules !== undefined,
       tags: true,
       duplicate: true,
-      scheduledUpdates: source.schedules !== undefined || capabilities.scheduledUpdates === true,
+      scheduledUpdates: source.schedules !== undefined,
       trash,
       rename: capabilities.contentRename === true,
       previewLinks: capabilities.previewLinks === true,

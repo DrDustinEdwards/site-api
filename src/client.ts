@@ -43,7 +43,6 @@ import {
   RenameResult,
   RevisionList,
   RevisionSource,
-  ScheduledUpdate,
   TranscriptWriteResult,
   WriteResult,
   type ContentTagsInput,
@@ -69,7 +68,6 @@ import {
   type PublishInput,
   type RenameInput,
   type SaveDraftInput,
-  type ScheduleInput,
   type UnpublishInput,
 } from "./contract.js";
 
@@ -168,19 +166,6 @@ export function createSiteClient(config: SiteClientConfig) {
       get(WriteResult, "PUT", `/content/${enc(id)}/draft`, input),
     publish: (id: string, input: PublishInput) =>
       get(WriteResult, "POST", `/content/${enc(id)}/publish`, input),
-    /**
-     * Schedules a draft to go live at `publishAt`, or (where `scheduledUpdates`) a live item's update: the live
-     * version stays served and `source` replaces it then. Sent again, it reschedules.
-     */
-    schedule: (id: string, input: ScheduleInput) =>
-      get(WriteResult, "POST", `/content/${enc(id)}/schedule`, input),
-    /** Optional per site: the update waiting on a live item, with its source. 404 when none, 501 without the capability. */
-    scheduledUpdate: (id: string) => get(ScheduledUpdate, "GET", `/content/${enc(id)}/schedule`),
-    /** Optional per site: cancels a schedule. A live item stays live; a scheduled one returns to draft. */
-    cancelSchedule: (
-      id: string,
-      input: { expectedVersion: string; changeId: string; actorName?: string },
-    ) => get(WriteResult, "DELETE", `/content/${enc(id)}/schedule${query(input)}`),
     unpublish: (id: string, input: UnpublishInput) =>
       get(WriteResult, "POST", `/content/${enc(id)}/unpublish`, input),
     revisions: (id: string) => get(RevisionList, "GET", `/content/${enc(id)}/revisions`),
