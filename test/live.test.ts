@@ -21,7 +21,10 @@ async function serve(handle: (request: Request) => Promise<Response>) {
       );
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
-    })();
+    })().catch(() => {
+      res.writeHead(500);
+      res.end();
+    });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return {
@@ -35,7 +38,10 @@ function live(origin: string, from = "test"): Promise<{ code: number; out: strin
     execFile(
       process.execPath,
       ["bin/site-api-live.mjs", "--origin", origin, "--from", from],
-      (error, stdout) => done({ code: error ? Number(error.code) : 0, out: stdout }),
+      { timeout: 60_000 },
+      (error, stdout) =>
+        // A child killed by a signal or one that never started has no numeric code: that is never a clean run.
+        done({ code: error ? (typeof error.code === "number" ? error.code : -1) : 0, out: stdout }),
     );
   });
 }

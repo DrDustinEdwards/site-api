@@ -1,7 +1,8 @@
 // The site side: one handler for everything under /api/carrel/v1.
 //
-// Order is the guard: prefix, then rate limit, then key, then route. A request outside the prefix
-// is never served, whatever key it carries; a request without the key learns nothing about routes.
+// Order is the guard: prefix, then key, then the rate limit (spent against the site key or the address), then route. A
+// request outside the prefix is never served, whatever key it carries; a request without the key learns nothing about
+// routes.
 
 import { clientIp } from "@dustinedwards/site-runtime/http";
 import { safeEqual } from "@dustinedwards/site-runtime/compare";
@@ -297,8 +298,9 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
 
   async function servePreview(request: Request): Promise<Response> {
     try {
-      if ((await spend(`ip:${clientIp(request)}`)).status !== "ok")
-        return page(429, "Too many requests.");
+      const verdict = await spend(`ip:${clientIp(request)}`);
+      if (verdict.status === "limited") return page(429, "Too many requests.");
+      if (verdict.status === "unavailable") return page(503, "This preview is unavailable.");
       const answer = await servePreviewLink(adapter, store, new URL(request.url).pathname);
       return request.method === "HEAD"
         ? new Response(null, { status: answer.status, headers: answer.headers })

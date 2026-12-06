@@ -35,9 +35,21 @@ export async function retryHooks(
       }
       retried++;
       const hook = hooks.find((h) => h.name === retry.hook);
-      const error = hook
-        ? await hookError(hook, JSON.parse(retry.event) as PublishEvent)
-        : "the site no longer has this hook";
+      let event: PublishEvent;
+      try {
+        event = JSON.parse(retry.event) as PublishEvent;
+      } catch {
+        // A row that cannot be read can never succeed, and left at the head it would starve every row behind it.
+        log({
+          siteApi: "hook-gave-up",
+          hook: retry.hook,
+          attempts: retry.attempts,
+          error: "unreadable event",
+        });
+        await store.dropHookRetry(retry.id);
+        continue;
+      }
+      const error = hook ? await hookError(hook, event) : "the site no longer has this hook";
       const wait = HOOK_BACKOFF_MINUTES[retry.attempts];
       if (error === null || wait === undefined || !hook) {
         if (error !== null)

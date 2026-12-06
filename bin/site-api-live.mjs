@@ -42,7 +42,12 @@ const headers = { "user-agent": `site-api-live${args.from ? ` (from ${args.from}
 let errors = 0;
 const report = (level, item, url, detail) => {
   if (level === "error") errors++;
-  console.log(`::${level} title=${item}::${url} ${detail}`);
+  // A remote body is quoted in `detail`: GitHub's workflow-command escapes keep it from starting another command.
+  const message = `${url} ${detail}`
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
+  console.log(`::${level} title=${item}::${message}`);
 };
 
 async function get(path) {
