@@ -26,7 +26,7 @@ describe("outboundLinks", () => {
     ]);
   });
 
-  it("falls back to the article, then main, and to nothing", () => {
+  it("falls back to the article, then main, and to nothing", { timeout: 5000 }, () => {
     expect(
       outboundLinks(
         `<a href="https://x.example/">x</a><article><a href="https://a.example/">a</a></article>`,
@@ -38,10 +38,9 @@ describe("outboundLinks", () => {
     ]);
     expect(outboundLinks(`<p><a href="https://x.example/">x</a></p>`, PAGE)).toEqual([]);
     // A stranger's page of unclosed openers is read in one pass (450 KB of "<a" took 44 s as a quadratic regex).
-    const started = Date.now();
+    // A quadratic read would not finish: the test's own timeout (5 s) is the guard, not a wall-clock assertion.
     for (const junk of ["<a".repeat(200_000), "<!--".repeat(100_000), "<SCRIPT".repeat(60_000)])
       expect(outboundLinks(`<main>${junk}`, PAGE)).toEqual([]);
-    expect(Date.now() - started).toBeLessThan(5000);
     expect(
       outboundLinks(
         `<main><!-- <a href="https://c.example/"> --><SCRIPT>x</SCRIPT ><a href="https://k.example/">k</a>`,
@@ -150,6 +149,32 @@ describe("the outbound guard", () => {
       OutboundRefusal,
     );
   });
+
+  it("keeps the caller's credentials on a same-origin redirect and drops them on a hop to another origin", async () => {
+    const seen: Array<[string, string | null, string | null]> = [];
+    const site = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("dns-query")) return new Response("", { status: 503 });
+      const headers = new Headers(init?.headers);
+      seen.push([url, headers.get("authorization"), headers.get("accept")]);
+      if (url === "https://a.example/1")
+        return new Response(null, { status: 302, headers: { location: "/2" } });
+      if (url === "https://a.example/2")
+        return new Response(null, { status: 302, headers: { location: "https://b.example/3" } });
+      return new Response("ok");
+    }) as typeof fetch;
+    await guardedFetch(
+      withDns(site, {}),
+      "https://a.example/1",
+      { headers: { authorization: "Bearer secret", accept: "text/html" } },
+      {},
+    );
+    expect(seen).toEqual([
+      ["https://a.example/1", "Bearer secret", "text/html"],
+      ["https://a.example/2", "Bearer secret", "text/html"],
+      ["https://b.example/3", null, "text/html"],
+    ]);
+  });
 });
 
 describe("endpointOf", () => {
@@ -235,5 +260,27 @@ describe("webmentionHook", () => {
     await expect(
       hook.run({ ...event("publish", "published"), changeId: "c2" }),
     ).resolves.toBeUndefined();
+  });
+
+  it("keeps as a page's targets only the ones it told, past the cap of 100", async () => {
+    const many = Array.from({ length: 105 }, (_, i) => `https://t${i}.example/p`);
+    const post = `<article>${many.map((l) => `<a href="${l}">x</a>`).join("")}</article>`;
+    const fetch = (async (input: RequestInfo | URL) =>
+      String(input) === `${PAGE}?webmention=c1`
+        ? new Response(post, { headers: { "content-type": "text/html" } })
+        : new Response("", { status: 404 })) as typeof globalThis.fetch;
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const hook = webmentionHook({ store, fetch: withDns(fetch), log: () => {} });
+    const event = {
+      action: "publish" as const,
+      id: "a",
+      path: "/blog/a",
+      url: PAGE,
+      trigger: "request" as const,
+      changeId: "c1",
+      status: "published" as const,
+    };
+    await hook.run(event);
+    expect(await store.webmentionTargets(PAGE)).toEqual(many.slice(0, 100));
   });
 });

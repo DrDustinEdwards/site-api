@@ -182,7 +182,7 @@ export const Capabilities = z.object({
   mediaUploadSuggestions: z.boolean().optional(),
   // ---------- each optional per site
   /**
-   * True when every write is safe to retry under its change id: the same request again answers what the first one did,
+   * True when every write under content, media and mentions is safe to retry under its change id: the same request again answers what the first one did,
    * with `Idempotent-Replayed: true`, and never runs twice. Preview links are the exception: their answer holds the
    * token, which is never stored, so a retried create makes a second link. Absent: a retry runs again, as before.
    */

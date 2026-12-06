@@ -423,6 +423,25 @@ describe("posts", () => {
     expect((await loadPosts(source, { status: "draft" })).rows.map((r) => r.id)).toEqual(["a"]);
   });
 
+  it("counts only the held publishes a search found: the Scheduled and Draft tabs follow the same q", async () => {
+    const schedules = heldSchedules();
+    const { client, source } = setup({}, { schedules });
+    await post(client, "a", "title: Apple");
+    await post(client, "b", "title: Banana");
+    await post(client, "c", "title: Apricot");
+    for (const id of ["b", "c"])
+      schedules.held.set(id, {
+        id,
+        kind: "publish",
+        publishAt: "2030-01-01T00:00:00Z",
+        scheduledAt: "2029-12-01T00:00:00Z",
+        source: null,
+      });
+    expect((await loadPosts(source)).counts).toMatchObject({ draft: 1, scheduled: 2 });
+    // "Ap" finds Apple and Apricot: one plain draft, one scheduled. Banana's schedule is not in this search.
+    expect((await loadPosts(source, { q: "Ap" })).counts).toMatchObject({ draft: 1, scheduled: 1 });
+  });
+
   it("deletes where the site offers it, and refuses on a site that does not, before asking", async () => {
     const { adapter, client, source } = setup({ contentExtras: false });
     await post(client, "a", "title: A");
@@ -466,6 +485,30 @@ describe("posts", () => {
     expect(await runPostsIntent(source, { intent: "trash", ids: ["b"] })).toMatchObject({
       ok: true,
     });
+  });
+
+  it("keeps a trash's Undo and says so when the held schedule cannot be cancelled after the site write", async () => {
+    const { client, source } = setup();
+    await post(client, "a", "title: A");
+    const schedules = heldSchedules();
+    schedules.held.set("a", {
+      id: "a",
+      kind: "publish",
+      publishAt: "2030-01-01T09:00:00Z",
+      scheduledAt: "2029-12-01T00:00:00Z",
+      source: null,
+    });
+    schedules.cancel = async () => {
+      throw new Error("the schedule store is down");
+    };
+    const trashed = await runPostsIntent(
+      { ...source, schedules, log: () => {} },
+      { intent: "trash", ids: ["a"] },
+    );
+    expect(trashed.outcomes![0]).toMatchObject({ id: "a", ok: true });
+    expect(trashed.outcomes![0]!.message).toContain("held schedule could not be cancelled");
+    expect(trashed).toMatchObject({ undo: { intent: "restore", fields: { ids: ["a"] } } });
+    expect((await client.get("a")).trashedAt).not.toBeNull();
   });
 
   it("trashes and restores with Undo, deletes for good only from the Trash, lists and counts the Trash, and renames with Undo (v0.17.0)", async () => {

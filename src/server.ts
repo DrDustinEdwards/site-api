@@ -1,6 +1,7 @@
 // The site side: one handler for everything under /api/carrel/v1.
 //
-// Order is the guard: prefix, then key, then the rate limit (spent against the site key or the address), then route. A
+// Order is the guard: prefix, then the key compared, then the rate limit spent (against the site key or the address),
+// and only then a refusal of a wrong key or an unknown route (README, "Mount it on a site"). A
 // request outside the prefix is never served, whatever key it carries; a request without the key learns nothing about
 // routes.
 
@@ -18,7 +19,6 @@ import {
   answer,
   describeFailure,
   fail,
-  MAX_BODY_BYTES,
   readQuery,
   refuseAnyQuery,
   type Route,
@@ -34,7 +34,7 @@ import {
 } from "./server/preview-links.js";
 import { emptyTrash, retryHooks } from "./server/maintenance.js";
 import { pruneStore } from "./server/prune.js";
-import { claim, REPLAYED } from "./server/replay.js";
+import { bodyCap, claim, REPLAYED } from "./server/replay.js";
 import { siteApiLog } from "./log.js";
 import {
   MAINTENANCE_BATCH_LIMIT,
@@ -237,7 +237,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           store,
           request,
           path,
-          Math.max(MAX_BODY_BYTES, media?.limits.maxBytes ?? 0),
+          bodyCap(path, media?.limits.maxBytes ?? 0),
           log,
         );
         // A replayed answer has run its hooks already, the first time.

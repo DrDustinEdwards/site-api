@@ -21,6 +21,7 @@ export const MentionItem = z.object({
   /** The content id the mention targets, such as a post slug. */
   targetId: z.string().min(1).max(300),
   authorName: z.string().max(500).nullable(),
+  /** The sender's own address for the author. Text from a stranger, like `sourceUrl`: never a link. */
   authorUrl: z.string().max(2000).nullable(),
   excerpt: z.string().max(5000).nullable(),
   /** Why verification failed, in the site's fixed words; null unless failed. */

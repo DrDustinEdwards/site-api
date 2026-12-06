@@ -42,11 +42,9 @@ export const V0220_ADDED: Record<string, string[]> = {
   ContentDoc: ["hasDraft", "transcript", "transcriptVersion"],
   SaveDraftInput: ACTOR,
   PublishInput: ACTOR,
-  ScheduleInput: ACTOR,
   UnpublishInput: ACTOR,
   ContentTagsInput: ACTOR,
   ContentDeleteQuery: ACTOR_NAME,
-  ScheduleCancelQuery: ACTOR_NAME,
   MediaAltInput: ACTOR,
   MediaTagsInput: ACTOR,
   MediaTrashInput: ACTOR,
@@ -67,10 +65,13 @@ export const V0220_ADDED: Record<string, string[]> = {
   MentionDeleteQuery: ACTOR_NAME,
 };
 
-export const V0170_CODES = ["in-progress", "unknown-field"];
+/** The error codes added after v0.1.0: in-progress (v0.17.0) and unknown-field (v0.22.0). */
+export const ADDED_ERROR_CODES = ["in-progress", "unknown-field"];
 
 /** The enums v0.17.0 widens, for additiveOnly. ErrorCode itself is checked with `widened`. */
-export const V0170_WIDEN: Record<string, readonly string[]> = { "ErrorBody.error": V0170_CODES };
+export const V0170_WIDEN: Record<string, readonly string[]> = {
+  "ErrorBody.error": ADDED_ERROR_CODES,
+};
 
 export const V0170_SCHEMAS = [
   "AuthorName",

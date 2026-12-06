@@ -205,7 +205,14 @@ export async function loadPosts(source: ContentSource, query: PostQuery = {}): P
     ]);
     const counted = statuses.map((status, i) => totals[i]?.total ?? 0);
     if (!index) {
-      const scheduled = [...held.values()].filter((h) => h.kind === "publish").length;
+      const publishes = [...held.values()].filter((h) => h.kind === "publish");
+      // Under a search only the held publishes whose drafts it found count (the site's drafts total is the search's).
+      let scheduled = publishes.length;
+      if (query.q && publishes.length > 0) {
+        const found = await lister.list({ limit: 200, ...search, status: "draft" });
+        const ids = new Set(found.items.map((i) => i.id));
+        scheduled = publishes.filter((h) => ids.has(h.id)).length;
+      }
       counted[0] = Math.max(0, counted[0]! - scheduled);
       counted[1] = scheduled;
     }

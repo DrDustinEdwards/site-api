@@ -135,9 +135,10 @@ export async function mentionChecks(ctx: ConformanceContext): Promise<void> {
             changeId: probe(),
           });
           await expectError(response, 409, "version-conflict", "stale mention decision");
-          // A 409 is only a refusal if nothing changed: read the mention again.
+          // A 409 is only a refusal if nothing changed: read the mention again, from a page wide enough that a mention
+          // arriving in between does not push it off (a live site is not still).
           const after = MentionList.parse(
-            await (await doFetch(`${mentionPath}?limit=1`, { headers: auth })).json(),
+            await (await doFetch(`${mentionPath}?limit=200`, { headers: auth })).json(),
           ).items.find((m) => m.id === first.id);
           if (!after || after.version !== first.version || after.status !== first.status) {
             throw new Error(

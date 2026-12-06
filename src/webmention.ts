@@ -18,7 +18,7 @@ const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 5000;
 const MAX_BYTES = 1024 * 1024;
 // A hook runs in waitUntil, which a Worker gives about 30 seconds: every target is sent at once, and all of them stop
-// at BUDGET_MS, so the targets are always stored. A post linking to more than MAX_TARGETS pages tells the first ones.
+// at BUDGET_MS, so the targets are always stored. A post linking to more than MAX_TARGETS pages tells the first ones, and keeps only those as the page's targets.
 const BUDGET_MS = 20_000;
 const MAX_TARGETS = 100;
 
@@ -284,10 +284,14 @@ export function webmentionHook(options: {
         source,
         result: `${targets.length} targets, the first ${MAX_TARGETS} told`,
       });
-    await Promise.all(
-      targets.slice(0, MAX_TARGETS).map((target) => send(source, target, deadline)),
+    const told = targets.slice(0, MAX_TARGETS);
+    await Promise.all(told.map((target) => send(source, target, deadline)));
+    // What is kept is what was told, so a removal later notifies only pages that were told of the link.
+    await options.store.putWebmentionTargets(
+      source,
+      links.filter((link) => told.includes(link)),
+      new Date().toISOString(),
     );
-    await options.store.putWebmentionTargets(source, links, new Date().toISOString());
   }
 
   return {

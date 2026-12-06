@@ -105,7 +105,10 @@ describe("replay", () => {
     expect((await send("/content/a/draft", { method: "PUT", ...save })).status).toBe(200);
 
     await api.runMaintenance({ now: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000) });
-    expect((await send("/content/a/draft", { method: "PUT", ...save })).status).toBe(409);
+    // Pruned, so the write runs again and meets the draft the first one made: a version conflict, not a claim still held.
+    const pruned = await send("/content/a/draft", { method: "PUT", ...save });
+    expect(pruned.status).toBe(409);
+    expect(pruned.body.error).toBe("version-conflict");
   });
 
   it("lets only the claim that holds the row finish or release it, so a slow first write cannot overwrite the retry", async () => {
@@ -212,5 +215,38 @@ describe("hook retries", () => {
     };
     const res = await api.handle(req("/api/carrel/v1/content/p", { method: "DELETE" }));
     expect(res.status).toBeGreaterThanOrEqual(500);
+  });
+});
+
+describe("the claim's body cap is by route", () => {
+  it("holds no more than a JSON body's limit for a write that is not an upload, whatever the media limit", async () => {
+    // A site with a 20 MB media limit: a write that is not an upload still holds no more than 4 MB.
+    const api = createSiteApi({
+      adapter: memoryAdapter({ media: { maxBytes: 20_000_000, types: ["image/png"] } }),
+      key: KEY,
+      limiter: allow,
+      log: () => {},
+      store: d1SiteApiStore(d1(SITE_API_STORE_SQL)),
+    });
+    const chunk = new TextEncoder().encode("x".repeat(1_000_000));
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ === 15) return controller.close();
+        controller.enqueue(chunk);
+      },
+    });
+    const response = await api.handle(
+      req("/api/carrel/v1/content/a/draft", {
+        method: "PUT",
+        body: stream,
+        headers: { "content-type": "image/png" },
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(await response.clone().json()).toMatchObject({ error: "too-large" });
+    expect(response.status).toBe(413);
+    expect(sent, "read to the JSON limit (4 MB), not the media limit").toBeLessThan(8);
+    expect(sent).toBeGreaterThan(3);
   });
 });

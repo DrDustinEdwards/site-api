@@ -184,6 +184,7 @@ export async function runMentionsIntent(
     if (text(input, "confirm") !== "sweep") {
       const { expiring } = await source.client.mentions.list({ limit: 1 });
       const n = expiring.failed + expiring.rejected;
+      if (n === 0) return refused("No expired mentions to remove.");
       const title = `Remove ${n} expired mention${n === 1 ? "" : "s"}?`;
       return {
         ok: false,

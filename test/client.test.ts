@@ -41,7 +41,7 @@ describe("client round trip", () => {
     });
   });
 
-  it("creates, edits, publishes, schedules, unpublishes, lists, and diffs", async () => {
+  it("creates, edits, publishes, unpublishes, lists, and diffs", async () => {
     const { client: c } = client();
     const created = await c.saveDraft("series-part-1", {
       source: "---\ntitle: Part one\n---\nFirst words.\n",

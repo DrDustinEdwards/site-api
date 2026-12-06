@@ -190,6 +190,14 @@ describe("mentions", () => {
       message: "Removed 1 failed and 0 rejected mention past their retention window.",
     });
   });
+
+  it("does not ask to remove nothing: a sweep with no expired mentions says so", async () => {
+    const { source } = setup();
+    expect(await runMentionsIntent(source, { intent: "sweep" })).toMatchObject({
+      ok: false,
+      message: "No expired mentions to remove.",
+    });
+  });
 });
 
 describe("summary", () => {

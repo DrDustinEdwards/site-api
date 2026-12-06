@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as contract from "../src/contract.js";
 import { additiveOnly, fixture, now, widened } from "./additive.js";
-import { V0170_ADDED, V0170_CODES, V0170_WIDEN, V0220_ADDED } from "./v0.17.0.js";
+import { V0170_ADDED, ADDED_ERROR_CODES, V0170_WIDEN, V0220_ADDED } from "./v0.17.0.js";
 import { V0190_ROUTES } from "./v0.19.0.js";
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -91,7 +91,7 @@ describe("the v0.1.0 contract", () => {
   }
 
   it("widens the error codes by in-progress (v0.17.0) and unknown-field (v0.22.0), and nothing else", () => {
-    widened(V010.schemas.ErrorCode!, now("ErrorCode"), V0170_CODES, "ErrorCode");
+    widened(V010.schemas.ErrorCode!, now("ErrorCode"), ADDED_ERROR_CODES, "ErrorCode");
   });
 
   it("says the package's own version", () => {

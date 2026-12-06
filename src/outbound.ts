@@ -205,17 +205,25 @@ export async function guardedFetch(
   const dnsFetch = options.dnsFetch ?? doFetch;
   const maxRedirects = options.maxRedirects ?? 5;
   let url = address;
+  let current = init;
   for (let hop = 0; ; hop++) {
     // Both run: the caller's rule never stands in for the guard, so an empty answer from it cannot skip the DNS check.
     const refusal = options.refuse?.(url) || (await outboundRefusal(url, { ...options, dnsFetch }));
     if (refusal) throw new OutboundRefusal(refusal);
-    const response = await doFetch(url, { ...init, redirect: "manual" });
+    const response = await doFetch(url, { ...current, redirect: "manual" });
     const location = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && location) {
       await discard(response);
       if (hop >= maxRedirects)
         throw new OutboundRefusal(`The address redirects more than ${maxRedirects} times.`);
-      url = new URL(location, url).href;
+      const next = new URL(location, url);
+      // Another origin never gets the caller's credentials, as a browser's fetch does not send them either.
+      if (next.origin !== new URL(url).origin && current.headers) {
+        const headers = new Headers(current.headers);
+        for (const name of ["authorization", "cookie", "proxy-authorization"]) headers.delete(name);
+        current = { ...current, headers };
+      }
+      url = next.href;
       continue;
     }
     return { response, url };

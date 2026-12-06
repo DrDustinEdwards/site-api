@@ -148,6 +148,7 @@ function library(
   return { db, media, adapter };
 }
 
+let uploads = 0;
 const upload = (
   adapter: ReturnType<typeof library>["adapter"],
   bytes: Uint8Array,
@@ -158,7 +159,7 @@ const upload = (
     contentType: "image/png",
     filename: "heron.png",
     alt,
-    changeId: `c-${Math.random()}`,
+    changeId: `c-${++uploads}`,
     resize: true,
   });
 
