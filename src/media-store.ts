@@ -19,7 +19,9 @@ export interface D1BatchLike extends D1Like {
 /**
  * The migration for a site new to the library. Times are ISO 8601 UTC; `rev` is the file's version; `tags` a JSON array
  * in the contract's spelling; `focus` "XxY". Each earlier set of a file's bytes is a `media_revisions` row naming its copy
- * (`copy_key`). The triggers log every insert, update and delete of a row, so no write path can forget to.
+ * (`copy_key`). The triggers log every insert, update and delete of a row, so no write path can forget to. A site that
+ * created `media` before `decorative` and the rights columns ran MEDIA_LIBRARY_RIGHTS_SQL once, then passes
+ * `d1MediaStore(db, { keeps: { decorative: true, rights: true } })`; without it those fields are dropped on a write.
  */
 export const MEDIA_LIBRARY_SQL = `CREATE TABLE media (
   key TEXT PRIMARY KEY NOT NULL,
@@ -42,7 +44,11 @@ export const MEDIA_LIBRARY_SQL = `CREATE TABLE media (
   trashed_at TEXT,
   rev INTEGER NOT NULL DEFAULT 0,
   placeholder TEXT,
-  color TEXT
+  color TEXT,
+  decorative INTEGER NOT NULL DEFAULT false,
+  copyright TEXT NOT NULL DEFAULT '',
+  license_url TEXT,
+  acquire_license_url TEXT
 );
 CREATE INDEX media_sha256 ON media (sha256);
 CREATE TABLE media_revisions (
@@ -72,6 +78,13 @@ CREATE TRIGGER media_changes_delete AFTER DELETE ON media BEGIN
 END;
 `;
 
+/** For a `media` table made before the decorative flag and the rights columns: adds them. Run once per site. */
+export const MEDIA_LIBRARY_RIGHTS_SQL = `ALTER TABLE media ADD COLUMN decorative INTEGER NOT NULL DEFAULT false;
+ALTER TABLE media ADD COLUMN copyright TEXT NOT NULL DEFAULT '';
+ALTER TABLE media ADD COLUMN license_url TEXT;
+ALTER TABLE media ADD COLUMN acquire_license_url TEXT;
+`;
+
 /** Each record field and its column. */
 const COLUMNS = {
   filename: "filename",
@@ -95,7 +108,26 @@ const COLUMNS = {
   color: "color",
 } as const satisfies Partial<Record<keyof MediaRecord, string>>;
 
-type Column = keyof typeof COLUMNS;
+/** The columns only a migrated table has, by the `keeps` flag that turns them on. */
+const OPTIONAL_COLUMNS = {
+  decorative: { decorative: "decorative" },
+  rights: {
+    copyright: "copyright",
+    licenseUrl: "license_url",
+    acquireLicenseUrl: "acquire_license_url",
+  },
+} as const satisfies Record<string, Partial<Record<keyof MediaRecord, string>>>;
+
+type Keeps = NonNullable<MediaLibraryStore["keeps"]>;
+type Columns = Record<string, string>;
+
+function columnsFor(keeps: Keeps): Columns {
+  return {
+    ...COLUMNS,
+    ...(keeps.decorative ? OPTIONAL_COLUMNS.decorative : {}),
+    ...(keeps.rights ? OPTIONAL_COLUMNS.rights : {}),
+  };
+}
 
 /** D1 binds at most 100 values to one statement. */
 const CHUNK = 90;
@@ -122,6 +154,10 @@ interface Row {
   trashed_at: string | null;
   placeholder: string | null;
   color: string | null;
+  decorative?: number;
+  copyright?: string;
+  license_url?: string | null;
+  acquire_license_url?: string | null;
 }
 
 interface RevisionRow {
@@ -145,8 +181,16 @@ function tagsOf(raw: string): string[] {
   }
 }
 
-function recordOf(row: Row): MediaRecord {
+function recordOf(row: Row, keeps: Keeps = {}): MediaRecord {
   return {
+    ...(keeps.decorative ? { decorative: row.decorative === 1 } : {}),
+    ...(keeps.rights
+      ? {
+          copyright: row.copyright ?? "",
+          licenseUrl: row.license_url ?? null,
+          acquireLicenseUrl: row.acquire_license_url ?? null,
+        }
+      : {}),
     key: row.key,
     rev: row.rev,
     filename: row.filename,
@@ -185,20 +229,27 @@ function revisionOf(row: RevisionRow): MediaRevisionRecord {
 }
 
 /** The columns a write sets, and their values, in the store's order. Fields with no column here are dropped. */
-function assignments(fields: MediaRecordFields): { sql: string[]; values: unknown[] } {
+function assignments(
+  fields: MediaRecordFields,
+  columns: Columns,
+): { sql: string[]; values: unknown[] } {
   const sql: string[] = [];
   const values: unknown[] = [];
-  for (const field of Object.keys(COLUMNS) as Column[]) {
+  for (const field of Object.keys(columns) as (keyof MediaRecordFields)[]) {
     if (!(field in fields)) continue;
     const value = fields[field];
     if (value === undefined) continue;
-    sql.push(`${COLUMNS[field]} = ?`);
-    values.push(field === "tags" ? JSON.stringify(value) : value);
+    sql.push(`${columns[field]} = ?`);
+    values.push(
+      field === "tags" ? JSON.stringify(value) : field === "decorative" ? (value ? 1 : 0) : value,
+    );
   }
   return { sql, values };
 }
 
 export interface D1MediaStoreOptions {
+  /** The optional fields the site's `media` table has (MEDIA_LIBRARY_SQL, or MEDIA_LIBRARY_RIGHTS_SQL run on an older table). Absent: neither. */
+  keeps?: Keeps;
   /**
    * The site's own check that a file is still used, as a SQL condition on `?` (bound to the file's key) over its own
    * tables, such as `EXISTS (SELECT 1 FROM posts WHERE instr(body, '/media/' || ?) > 0)`. The row is then removed only
@@ -212,12 +263,16 @@ export function d1MediaStore(
   db: D1BatchLike,
   options: D1MediaStoreOptions = {},
 ): MediaLibraryStore {
+  const keeps: Keeps = { decorative: options.keeps?.decorative, rights: options.keeps?.rights };
+  const cols = columnsFor(keeps);
+  const toRecord = (row: Row) => recordOf(row, keeps);
   const one = async (key: string) => {
     const row = await db.prepare("SELECT * FROM media WHERE key = ?").bind(key).first<Row>();
-    return row ? recordOf(row) : null;
+    return row ? toRecord(row) : null;
   };
 
   return {
+    keeps,
     record: one,
 
     async records(keys) {
@@ -228,7 +283,7 @@ export function d1MediaStore(
           .prepare(`SELECT * FROM media WHERE key IN (${chunk.map(() => "?").join(", ")})`)
           .bind(...chunk)
           .all<Row>();
-        out.push(...results.map(recordOf));
+        out.push(...results.map(toRecord));
       }
       return out;
     },
@@ -237,7 +292,7 @@ export function d1MediaStore(
       const { results } = await db
         .prepare("SELECT * FROM media ORDER BY uploaded_at DESC, key ASC")
         .all<Row>();
-      return results.map(recordOf);
+      return results.map(toRecord);
     },
 
     async twins(sha256, exceptKey, limit) {
@@ -247,7 +302,7 @@ export function d1MediaStore(
         )
         .bind(sha256, exceptKey, limit)
         .all<Row>();
-      return results.map(recordOf);
+      return results.map(toRecord);
     },
 
     async byHash(sha256) {
@@ -255,18 +310,18 @@ export function d1MediaStore(
         .prepare("SELECT * FROM media WHERE sha256 = ? ORDER BY uploaded_at ASC, key ASC LIMIT 1")
         .bind(sha256)
         .first<Row>();
-      if (current) return recordOf(current);
+      if (current) return toRecord(current);
       const original = await db
         .prepare(
           "SELECT m.* FROM media_revisions r JOIN media m ON m.key = r.media_key WHERE r.sha256 = ? AND r.reason IN ('upload', 'import') ORDER BY r.id ASC LIMIT 1",
         )
         .bind(sha256)
         .first<Row>();
-      return original ? recordOf(original) : null;
+      return original ? toRecord(original) : null;
     },
 
     async insert(record) {
-      const { sql, values } = assignments(record);
+      const { sql, values } = assignments(record, cols);
       const columns = sql.map((s) => s.slice(0, -4));
       await db
         .prepare(
@@ -277,20 +332,20 @@ export function d1MediaStore(
     },
 
     async writeAtRev(key, fields, expectedRev): Promise<MediaRecordWrite> {
-      const { sql, values } = assignments(fields);
+      const { sql, values } = assignments(fields, cols);
       const row = await db
         .prepare(
           `UPDATE media SET ${[...sql, "rev = rev + 1"].join(", ")} WHERE key = ? AND rev = ? RETURNING *`,
         )
         .bind(...values, key, expectedRev)
         .first<Row>();
-      if (row) return { ok: true, record: recordOf(row) };
+      if (row) return { ok: true, record: toRecord(row) };
       const now = await one(key);
       return now ? { ok: false, reason: "stale", rev: now.rev } : { ok: false, reason: "missing" };
     },
 
     async follow(key, fields) {
-      const { sql, values } = assignments(fields);
+      const { sql, values } = assignments(fields, cols);
       const row =
         sql.length === 0
           ? await db.prepare("SELECT * FROM media WHERE key = ?").bind(key).first<Row>()
@@ -299,7 +354,7 @@ export function d1MediaStore(
               .bind(...values, key)
               .first<Row>();
       if (!row) throw new Error(`${key} changed its bytes, but its row is gone`);
-      return recordOf(row);
+      return toRecord(row);
     },
 
     async addRevision(key, revision) {

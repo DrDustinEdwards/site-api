@@ -26,6 +26,7 @@ export * from "./media-upload.js";
 export * from "./media-library.js";
 export {
   d1MediaStore,
+  MEDIA_LIBRARY_RIGHTS_SQL,
   MEDIA_LIBRARY_SQL,
   type D1BatchLike,
   type D1MediaStoreOptions,
