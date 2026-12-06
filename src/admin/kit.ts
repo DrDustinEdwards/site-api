@@ -219,7 +219,7 @@ export async function dropSchedule(source: ContentSource, id: string): Promise<s
     return "";
   } catch (error) {
     logOf(source)({ contentKit: "schedule-cancel-failed", id, error: String(error) });
-    return " Its held schedule could not be cancelled; cancel it from the schedule.";
+    return " Its held schedule could not be canceled; cancel it from the schedule.";
   }
 }
 

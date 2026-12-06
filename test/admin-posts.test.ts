@@ -487,7 +487,7 @@ describe("posts", () => {
     });
   });
 
-  it("keeps a trash's Undo and says so when the held schedule cannot be cancelled after the site write", async () => {
+  it("keeps a trash's Undo and says so when the held schedule cannot be canceled after the site write", async () => {
     const { client, source } = setup();
     await post(client, "a", "title: A");
     const schedules = heldSchedules();
@@ -506,7 +506,7 @@ describe("posts", () => {
       { intent: "trash", ids: ["a"] },
     );
     expect(trashed.outcomes![0]).toMatchObject({ id: "a", ok: true });
-    expect(trashed.outcomes![0]!.message).toContain("held schedule could not be cancelled");
+    expect(trashed.outcomes![0]!.message).toContain("held schedule could not be canceled");
     expect(trashed).toMatchObject({ undo: { intent: "restore", fields: { ids: ["a"] } } });
     expect((await client.get("a")).trashedAt).not.toBeNull();
   });
