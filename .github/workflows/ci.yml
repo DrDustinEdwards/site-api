@@ -28,8 +28,8 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # The version in package.json's engines field.
-          node-version-file: package.json
+          # .nvmrc pins the one version; engines in package.json is the range the package supports.
+          node-version-file: .nvmrc
           cache: npm
       # `npm ci` runs the package's prepare script, which builds dist/.
       - run: npm ci
