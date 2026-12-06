@@ -162,4 +162,55 @@ describe("hook retries", () => {
     );
     expect(await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10)).toEqual([]);
   });
+
+  it("keeps a delete's row for another try when the store cannot be read, and never marks a standing page gone", async () => {
+    const adapter = memoryAdapter();
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const logs: Record<string, unknown>[] = [];
+    const api = createSiteApi({
+      adapter,
+      key: KEY,
+      limiter: allow,
+      log: (l) => void logs.push(l),
+      store,
+    });
+    const get = adapter.content.get.bind(adapter.content);
+    let down = true;
+    adapter.content.get = async (id) => {
+      if (down) throw new Error("store down");
+      return get(id);
+    };
+    await store.putHookRetry({
+      id: "change-1",
+      hook: "site-api:change",
+      event: JSON.stringify({
+        id: "p",
+        action: "delete",
+        changeId: "c9",
+        before: { path: "/p", status: "published", version: "v1" },
+      }),
+      attempts: 0,
+      nextAt: "2020-01-01T00:00:00.000Z",
+      lastError: "x",
+    });
+    await api.runMaintenance({ now: new Date() });
+    // Still queued, one try later; nothing was dropped as "the delete never ran" and no path was marked gone.
+    const left = await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10);
+    expect(left).toMatchObject([
+      { id: "change-1", attempts: 1, lastError: expect.stringContaining("store down") },
+    ]);
+    expect(await store.isGone("/p")).toBe(false);
+    down = false;
+  });
+
+  it("refuses a delete when the item cannot be read first, instead of skipping its tombstone", async () => {
+    const adapter = memoryAdapter();
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const api = createSiteApi({ adapter, key: KEY, limiter: allow, log: () => {}, store });
+    adapter.content.get = async () => {
+      throw new Error("store down");
+    };
+    const res = await api.handle(req("/api/carrel/v1/content/p", { method: "DELETE" }));
+    expect(res.status).toBeGreaterThanOrEqual(500);
+  });
 });

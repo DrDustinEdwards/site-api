@@ -265,15 +265,23 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
         const written = (await response.clone().json()) as { id?: string; changeId?: string };
         if (written.id && written.id !== id) change.newId = written.id;
         if (written.changeId) change.changeId = written.changeId;
-        const after = action === "delete" ? null : await changes.pageOf(change.newId ?? id);
         // The tombstone is part of the write, so a 404 handler asked the moment it answers already says 410. The write
         // stands whatever happens after it: a change that cannot be finished now is left in its row for the cron.
         const failed = (error: unknown) =>
           log({ siteApi: "page-change-failed", error: String(error) });
-        const { told } = await changes.settle(row, change, after, request).then(
-          (settled) => ({ told: settled.told?.catch(failed) }),
-          (error) => (failed(error), { told: undefined }),
+        // A read that fails after the write cannot tell whether the item stands, so nothing is settled from a guess.
+        const after = await (
+          action === "delete" ? Promise.resolve(null) : changes.pageOf(change.newId ?? id)
+        ).then(
+          (page) => ({ page }),
+          (error) => (failed(error), null),
         );
+        const { told } = after
+          ? await changes.settle(row, change, after.page, request).then(
+              (settled) => ({ told: settled.told?.catch(failed) }),
+              (error) => (failed(error), { told: undefined }),
+            )
+          : { told: undefined };
         if (told && ctx) ctx.waitUntil(told);
         else await told;
         row = null;
