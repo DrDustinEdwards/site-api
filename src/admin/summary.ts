@@ -26,12 +26,15 @@ export async function summary(source: ContentSource): Promise<SiteSummary> {
     capabilities.media === true && (capabilities.mediaLenses ?? []).includes(lens)
       ? ((await source.client.media.list({ lens, limit: 1 })).total ?? null)
       : null;
-  const mediaWithoutAlt = await lensCount("no-alt");
-  const mediaLicenseExpired = await lensCount("license-expired");
+  const [mediaWithoutAlt, mediaLicenseExpired, postsWaiting] = await Promise.all([
+    lensCount("no-alt"),
+    lensCount("license-expired"),
+    source.waiting ? source.waiting() : null,
+  ]);
   return {
     site: { id: source.site.id, name: source.site.name },
     mentionsWaiting,
-    postsWaiting: source.waiting ? await source.waiting() : null,
+    postsWaiting,
     mediaWithoutAlt,
     mediaLicenseExpired,
   };

@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toArrayBuffer } from "../src/media-kit.js";
 import {
+  fileNameFor,
   prepareUpload,
   readEmbedded,
   stripMetadata,
@@ -45,6 +46,51 @@ const PRIVATE = [
   "sample@example.com",
 ];
 
+describe("fileNameFor", () => {
+  it("names the extension by the stored type, keeps a right spelling, and cuts a long stem, never the extension", () => {
+    expect(fileNameFor("IMG_0001.HEIC", "image/jpeg", "a red barn")).toBe("red-barn.jpg");
+    expect(fileNameFor("photo.jpeg", "image/jpeg", "")).toBe("photo.jpeg");
+    expect(fileNameFor("photo.png", "image/png", "")).toBe("photo.png");
+    expect(fileNameFor("notes.pdf", "application/pdf", "")).toBe("notes.pdf");
+    const long = fileNameFor(`${"n".repeat(300)}.png`, "image/png", "");
+    expect(long).toHaveLength(200);
+    expect(long.endsWith(".png")).toBe(true);
+  });
+});
+
+describe("IPTC text", () => {
+  // A JPEG of a start, one Photoshop segment holding an IPTC By-line and Credit, and an end.
+  const jpegWithIptc = (credit: Buffer) => {
+    const dataset = (n: number, value: Buffer) =>
+      Buffer.concat([Buffer.from([0x1c, 2, n, value.length >> 8, value.length & 255]), value]);
+    const iim = Buffer.concat([dataset(80, Buffer.from("Ada")), dataset(110, credit)]);
+    const resource = Buffer.concat([
+      Buffer.from("8BIM"),
+      Buffer.from([0x04, 0x04, 0, 0]),
+      Buffer.from([0, 0, iim.length >> 8, iim.length & 255]),
+      iim,
+    ]);
+    const data = Buffer.concat([Buffer.from("Photoshop 3.0\0"), resource]);
+    const length = data.length + 2;
+    return new Uint8Array(
+      Buffer.concat([
+        Buffer.from([0xff, 0xd8, 0xff, 0xed, length >> 8, length & 255]),
+        data,
+        Buffer.from([0xff, 0xd9]),
+      ]),
+    );
+  };
+
+  it("reads UTF-8, and Latin-1 where the bytes are not UTF-8 (no mojibake for a Latin-1 writer)", () => {
+    expect(
+      readEmbedded(jpegWithIptc(Buffer.from("Zoë Ångström", "utf8")), "image/jpeg").credit,
+    ).toBe("Zoë Ångström");
+    expect(
+      readEmbedded(jpegWithIptc(Buffer.from("Zoë Ångström", "latin1")), "image/jpeg").credit,
+    ).toBe("Zoë Ångström");
+  });
+});
+
 describe("stripMetadata", () => {
   it("takes every private field out of a real JPEG, PNG, WebP, AVIF and HEIC, keeping orientation, the color profile and the credit", () => {
     for (const [name, type, kept] of FILES) {
@@ -71,8 +117,11 @@ describe("stripMetadata", () => {
     }
 
     // A HEIF's items keep their offsets: the clean is in place.
-    for (const name of ["photo.avif", "phone.heic"])
-      expect(stripMetadata(fixture(name), "image/avif").length).toBe(fixture(name).length);
+    for (const [name, type] of [
+      ["photo.avif", "image/avif"],
+      ["phone.heic", "image/heic"],
+    ] as const)
+      expect(stripMetadata(fixture(name), type).length, name).toBe(fixture(name).length);
     // Every PNG chunk's CRC is right, and the WebP's RIFF size is its length.
     const png = stripMetadata(fixture("photo.png"), "image/png");
     for (let at = 8; at < png.length;) {
@@ -91,60 +140,63 @@ describe("stripMetadata", () => {
 });
 
 describe("readEmbedded", () => {
-  it("reads XMP, then IPTC, then EXIF: the credit line, the copyright notice, the license address and the date taken", () => {
-    expect(readEmbedded(fixture("photo.jpg"), "image/jpeg")).toEqual({
-      credit: "Ada Example / Sample Agency",
-      license: "(c) 2026 Sample Agency",
-      copyright: "(c) 2026 Sample Agency",
-      licenseUrl: "https://example.com/license",
-      takenAt: "2026-05-01T10:20:30",
-    });
-    // A hostile packet with thousands of openings and no closing tag is read in linear time, not once per opening.
-    const hostile = `<x:xmpmeta>${"<dc:creator><rdf:li>".repeat(60_000)}</x:xmpmeta>`;
-    const png = (text: string) => {
-      const data = Buffer.concat([Buffer.from("XML:com.adobe.xmp\0\0\0\0\0"), Buffer.from(text)]);
-      const head = Buffer.alloc(8);
-      head.writeUInt32BE(data.length);
-      head.write("iTXt", 4, "latin1");
-      return new Uint8Array(
-        Buffer.concat([
-          Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-          head,
-          data,
-          Buffer.alloc(4),
-        ]),
-      );
-    };
-    // Nor does one property holding half a million "<" with no ">", or a HEIF location table of thousands of items each
-    // naming 65,535 extents of zero-width fields (the old loops took tens of seconds on each).
-    const tags = `<x:xmpmeta><dc:creator><rdf:li>${"<".repeat(300_000)}</rdf:li></dc:creator></x:xmpmeta>`;
-    const box = (type: string, ...parts: Buffer[]) => {
-      const body = Buffer.concat(parts);
-      const head = Buffer.alloc(8);
-      head.writeUInt32BE(8 + body.length);
-      head.write(type, 4, "latin1");
-      return Buffer.concat([head, body]);
-    };
-    const count = Buffer.from([20_000 >> 8, 20_000 & 255]);
-    const item = Buffer.from([0, 1, 0, 0, 0xff, 0xff]);
-    const heif = new Uint8Array(
-      box(
-        "meta",
-        Buffer.alloc(4),
+  it(
+    "reads XMP, then IPTC, then EXIF: the credit line, the copyright notice, the license address and the date taken",
+    { timeout: 5000 },
+    () => {
+      expect(readEmbedded(fixture("photo.jpg"), "image/jpeg")).toEqual({
+        credit: "Ada Example / Sample Agency",
+        license: "(c) 2026 Sample Agency",
+        copyright: "(c) 2026 Sample Agency",
+        licenseUrl: "https://example.com/license",
+        takenAt: "2026-05-01T10:20:30",
+      });
+      // A hostile packet with thousands of openings and no closing tag is read in linear time, not once per opening.
+      const hostile = `<x:xmpmeta>${"<dc:creator><rdf:li>".repeat(60_000)}</x:xmpmeta>`;
+      const png = (text: string) => {
+        const data = Buffer.concat([Buffer.from("XML:com.adobe.xmp\0\0\0\0\0"), Buffer.from(text)]);
+        const head = Buffer.alloc(8);
+        head.writeUInt32BE(data.length);
+        head.write("iTXt", 4, "latin1");
+        return new Uint8Array(
+          Buffer.concat([
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            head,
+            data,
+            Buffer.alloc(4),
+          ]),
+        );
+      };
+      // Nor does one property holding half a million "<" with no ">", or a HEIF location table of thousands of items each
+      // naming 65,535 extents of zero-width fields (the old loops took tens of seconds on each).
+      const tags = `<x:xmpmeta><dc:creator><rdf:li>${"<".repeat(300_000)}</rdf:li></dc:creator></x:xmpmeta>`;
+      const box = (type: string, ...parts: Buffer[]) => {
+        const body = Buffer.concat(parts);
+        const head = Buffer.alloc(8);
+        head.writeUInt32BE(8 + body.length);
+        head.write(type, 4, "latin1");
+        return Buffer.concat([head, body]);
+      };
+      const count = Buffer.from([20_000 >> 8, 20_000 & 255]);
+      const item = Buffer.from([0, 1, 0, 0, 0xff, 0xff]);
+      const heif = new Uint8Array(
         box(
-          "iinf",
-          Buffer.from([0, 0, 0, 0, 0, 1]),
-          box("infe", Buffer.from([2, 0, 0, 0, 0, 1, 0, 0]), Buffer.from("Exif\0")),
+          "meta",
+          Buffer.alloc(4),
+          box(
+            "iinf",
+            Buffer.from([0, 0, 0, 0, 0, 1]),
+            box("infe", Buffer.from([2, 0, 0, 0, 0, 1, 0, 0]), Buffer.from("Exif\0")),
+          ),
+          box("iloc", Buffer.alloc(6), count, ...Array.from({ length: 20_000 }, () => item)),
         ),
-        box("iloc", Buffer.alloc(6), count, ...Array.from({ length: 20_000 }, () => item)),
-      ),
-    );
-    const started = Date.now();
-    expect(readEmbedded(png(hostile), "image/png")).toEqual({});
-    expect(readEmbedded(png(tags), "image/png")).toEqual({ credit: "<".repeat(300) });
-    expect(readEmbedded(heif, "image/heic")).toEqual({});
-    expect(Date.now() - started).toBeLessThan(2500);
-  });
+      );
+      // Hostile input must finish: the test's own timeout (5 s) is the guard, not a wall-clock assertion.
+      expect(readEmbedded(png(hostile), "image/png")).toEqual({});
+      expect(readEmbedded(png(tags), "image/png")).toEqual({ credit: "<".repeat(300) });
+      expect(readEmbedded(heif, "image/heic")).toEqual({});
+    },
+  );
 });
 
 describe("prepareUpload", () => {

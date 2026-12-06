@@ -117,10 +117,9 @@ describe("duplicates of files the site changed on the way in", () => {
   });
 
   it("finds a file the site converted or shrank through the store, and stores it again once that file is deleted", async () => {
-    const { adapter, put } = changingSite(
-      () => png(10, 10, {}, Math.floor(Math.random() * 200)),
-      true,
-    );
+    // A salt that differs on each call, the same on every run.
+    let salt = 0;
+    const { adapter, put } = changingSite(() => png(10, 10, {}, (salt = (salt + 37) % 200)), true);
     const first = await put(photo, "image/jpeg", 1);
     expect(await put(photo, "image/jpeg", 2)).toMatchObject({
       id: first.id,

@@ -295,9 +295,19 @@ function fromXmp(xmp: string): Facts {
   };
 }
 
+/** One IPTC value: strict UTF-8, or Latin-1 when its bytes are not UTF-8. */
+function iptcText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("latin1").decode(bytes);
+  }
+}
+
 /**
  * The IPTC IIM in a JPEG's Photoshop segment (its 8BIM resource 0x0404): By-line (2:80), Credit (2:110), Copyright Notice
- * (2:116) and Caption (2:120), as UTF-8.
+ * (2:116) and Caption (2:120). The text is UTF-8 where it is valid UTF-8 (the CodedCharacterSet 1:90 says so, and
+ * most writers do not say), else Latin-1, which is what IIM means without a declared set.
  */
 function fromIptc(resources: Uint8Array): Facts {
   const found = new Map<number, string[]>();
@@ -314,7 +324,7 @@ function fromIptc(resources: Uint8Array): Facts {
       if (length & 0x8000) break;
       if (data[i + 1] === 2) {
         const values = found.get(data[i + 2]!) ?? [];
-        values.push(utf8(data.subarray(i + 5, i + 5 + length)));
+        values.push(iptcText(data.subarray(i + 5, i + 5 + length)));
         found.set(data[i + 2]!, values);
       }
       i += 5 + length;

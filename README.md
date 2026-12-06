@@ -54,7 +54,7 @@ export default {
 };
 ```
 
-From v0.17.0 a site with D1 also passes the package a store, for safe retries, preview links, hook retries and the webmentions it sends (Changes in v0.17.0):
+From v0.17.0 a site with D1 also passes the package a store, for safe retries, preview links, hook retries and the webmentions it sends ([Changes in v0.17.0](docs/changes.md)):
 
 ```ts
 import { webmentionHook } from "@dustinedwards/site-api";
@@ -225,7 +225,6 @@ interface SiteAdapter {
     get(id: string): Promise<ContentDoc | null>;
     saveDraft(id: string, input: SaveDraftInput): Promise<WriteResult>;
     publish(id: string, input: PublishInput): Promise<WriteResult>;
-    schedule(id: string, input: ScheduleInput): Promise<WriteResult>;
     unpublish(id: string, input: UnpublishInput): Promise<WriteResult>;
     revisions(id: string): Promise<Revision[] | null>;
     revisionSource(id: string, version: string): Promise<string | null>;
@@ -248,17 +247,6 @@ interface SiteAdapter {
   };
   renderVersion?: string; // v0.17.0: Prelum's RENDER_VERSION
   preview: { render(input: PreviewInput): Promise<string> };
-  schedules?: {
-    // v0.10.0; omit for a site with no scheduled updates to live posts
-    get(id: string): Promise<ScheduledUpdate | null>;
-    update(
-      id: string,
-      input: { source: string; publishAt: string; expectedVersion: string; changeId: string },
-    ): Promise<WriteResult>;
-    cancel(id: string, input: { expectedVersion: string; changeId: string }): Promise<WriteResult>;
-    due(input: { now: Date; limit: number }): Promise<DueSchedule[]>; // { id, kind: "publish" | "update", publishAt, changeId }
-    apply(id: string, input: DueSchedule & { now: Date }): Promise<WriteResult | null>; // null: no longer matches, nothing changed
-  };
   insight?: {
     // v0.16.0; omit for a site that does not count its 404s
     notFound(options: {
@@ -390,11 +378,11 @@ The package computes diffs, and serves the source at a revision, from `revisionS
   - the list answers in shape;
   - a stale write is refused;
   - on a site that offers media (v0.2.0): the upload limits are declared, the media list answers in shape, a delete of an id no site holds is refused, and an upload of a type no site accepts is refused;
-  - on a site that offers media (v0.4.0): each media write is refused on the probe id (or answers 501 where the site lacks it), as above under Changes in v0.4.0;
-  - the mentions checks of v0.5.0, listed above under Changes in v0.5.0;
-  - the schedule read and cancel and the media focal point, caption and replace probes of v0.10.0, listed above under Changes in v0.10.0;
-  - the media credit, transform, revert, history, suggestions and import probes of v0.13.0, listed above under Changes in v0.13.0.
-  - the v0.17.0 checks, listed above under Changes in v0.17.0.
+  - on a site that offers media (v0.4.0): each media write is refused on the probe id (or answers 501 where the site lacks it), under Changes in v0.4.0 in [`docs/changes.md`](docs/changes.md);
+  - the mentions checks of v0.5.0, listed in `docs/changes.md` under Changes in v0.5.0;
+  - the media focal point, caption and replace probes of v0.10.0, listed in `docs/changes.md` under Changes in v0.10.0 (its schedule probes went with the schedule routes in v0.54.0);
+  - the media credit, transform, revert, history, suggestions and import probes of v0.13.0, listed in `docs/changes.md` under Changes in v0.13.0.
+  - the v0.17.0 checks, listed in `docs/changes.md` under Changes in v0.17.0.
 
   Every write it sends must be refused, so it never changes a conforming site. `probeMediaUpload: true` adds one real round trip: it uploads a 1x1 PNG of its own, reads it back, and deletes that file and no other. It is off by default.
 

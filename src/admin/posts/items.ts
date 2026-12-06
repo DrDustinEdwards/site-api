@@ -17,6 +17,7 @@ import {
   type IntentResult,
   text,
   changeId,
+  dropSchedule,
   recordDone,
   actingClient,
 } from "../kit.js";
@@ -184,12 +185,12 @@ export async function applyPostIntent(
         changeId: change,
       });
       // The update waiting on it would put it back live: it goes with the live post.
-      if (schedule) await source.schedules!.cancel(id);
+      const held = schedule ? await dropSchedule(source, id) : "";
       // Undo republishes, so only a post that has been public before gets one.
       undoIds.push(id);
       undoVersions.push(written.version);
       const note = await recordDone(source, "post-unpublish", id, change);
-      return { id, ok: true, message: "Unpublished; it is a draft again." + note };
+      return { id, ok: true, message: "Unpublished; it is a draft again." + held + note };
     }
     case "republish": {
       const doc = await read(id, version);
@@ -254,9 +255,9 @@ export async function applyPostIntent(
         };
       const change = changeId();
       await client.delete(id, { expectedVersion: doc.version, changeId: change });
-      if (schedule) await source.schedules!.cancel(id);
+      const held = schedule ? await dropSchedule(source, id) : "";
       const note = await recordDone(source, "post-delete", id, change);
-      return { id, ok: true, message: "Deleted from the site." + note };
+      return { id, ok: true, message: "Deleted from the site." + held + note };
     }
     case "trash": {
       const doc = await read(id, version);
@@ -268,7 +269,7 @@ export async function applyPostIntent(
         changeId: change,
       });
       // A trashed post comes back a draft: whatever was scheduled for it goes.
-      if (schedule) await source.schedules!.cancel(id);
+      const held = schedule ? await dropSchedule(source, id) : "";
       undoIds.push(id);
       undoVersions.push(written.version);
       const note = await recordDone(source, "post-trash", id, change);
@@ -278,7 +279,9 @@ export async function applyPostIntent(
         message:
           (doc.status === "draft"
             ? "Moved to the Trash."
-            : "Taken off the site and moved to the Trash.") + note,
+            : "Taken off the site and moved to the Trash.") +
+          held +
+          note,
       };
     }
     case "restore": {

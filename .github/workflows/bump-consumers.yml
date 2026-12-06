@@ -1,7 +1,8 @@
 name: bump-consumers
 
 # A release of this package reaches every repository that depends on it at once (Dustin, 2026-10-09;
-# job_3b09752450c1). Pushing a v* tag starts a Renovate run in each consumer, and the shared preset
+# job_3b09752450c1). A release starts a Renovate run in each consumer (release.yml calls this job after it tags: a tag
+# made with a workflow's own token starts no workflow, so the push trigger below is for a tag pushed by hand), and the shared preset
 # (DrDustinEdwards/devkit default.json) opens the bump with no cooldown and no schedule,
 # automerging minor and patch on green CI. The logic, and how consumers are found from their
 # manifests, is in devkit's bump-consumers.yml; this file only calls it.

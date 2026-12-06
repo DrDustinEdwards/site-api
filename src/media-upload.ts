@@ -8,6 +8,7 @@ import { IMAGE_QUALITY, editImage, type ImagesLike } from "@dustinedwards/site-r
 import { RefusedError, type MediaUpload } from "./adapter.js";
 import { MediaPlaceholder, type MediaResize, type MediaUploadLimits } from "./contract.js";
 import { ascii, checkUpload } from "./media.js";
+import { extensionFor } from "./media-library/constants.js";
 import { toArrayBuffer } from "./media-kit.js";
 import { u32be } from "./media-upload/bytes.js";
 import { pngChunks } from "./media-upload/containers.js";
@@ -159,15 +160,17 @@ const CAMERA_WORDS = new Set([
   "scaled",
 ]);
 
-/** The extensions each stored type may carry, the first the one given where the name has another. */
-const EXTENSIONS: Record<string, string[]> = {
-  "image/jpeg": ["jpg", "jpeg"],
-  "image/png": ["png"],
-  "image/webp": ["webp"],
-  "image/avif": ["avif"],
-  "image/gif": ["gif"],
-  "image/svg+xml": ["svg"],
-};
+/**
+ * The extensions each picture type may carry: the library's own name for the type (media-library/constants.ts, the one
+ * given where the name has another), and the spellings that are also right for it.
+ */
+const SPELLINGS: Record<string, string[]> = { "image/jpeg": ["jpeg"] };
+const NAMED = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/svg+xml"];
+function extensionsOf(contentType: string): string[] | undefined {
+  return NAMED.includes(contentType)
+    ? [extensionFor(contentType, ""), ...(SPELLINGS[contentType] ?? [])]
+    : undefined;
+}
 
 /**
  * The name a file is stored under: a camera's own name (IMG_0001, DSC01234, PXL_20260101_..., Screenshot 2026-...
@@ -197,14 +200,13 @@ export function fileNameFor(filename: string, contentType: string, words: string
       slug.length > 60
         ? slug.slice(0, slug.lastIndexOf("-", 60) > 20 ? slug.lastIndexOf("-", 60) : 60)
         : slug;
-  const allowed = EXTENSIONS[contentType];
-  return (
-    allowed && !allowed.includes(ext)
-      ? `${stem}.${allowed[0]}`
-      : dot > 0
-        ? `${stem}.${filename.slice(dot + 1)}`
-        : stem
-  ).slice(0, 200);
+  const allowed = extensionsOf(contentType);
+  const extension =
+    allowed && !allowed.includes(ext) ? allowed[0]! : dot > 0 ? filename.slice(dot + 1) : "";
+  // Cut the stem, never the extension: a name past 200 characters still says what it is.
+  return extension
+    ? `${stem.slice(0, Math.max(1, 199 - extension.length))}.${extension}`
+    : stem.slice(0, 200);
 }
 
 /** The Images binding as prepareUpload uses it: site-runtime's ImagesLike, and `info`, which measures a picture for free. */

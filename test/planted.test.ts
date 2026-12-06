@@ -9,6 +9,8 @@ function spied() {
   const adapter = memoryAdapter();
   const calls = vi.fn();
   for (const [name, fn] of Object.entries(adapter.content)) {
+    // Only the methods: a flag such as `publishedAtSettable` stays the boolean it is.
+    if (typeof fn !== "function") continue;
     (adapter.content as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
       calls(name);
       return (fn as (...a: unknown[]) => unknown)(...args);
@@ -183,7 +185,7 @@ describe("PLANT: an unknown route", () => {
     expect(response.status).toBe(405);
   });
 
-  it("answers 501 for the groups declared for later stages, and for media on a site without it", async () => {
+  it("answers 501 for a group with no routes (inbox, publications), an unknown insight subpath, and media on a site without it", async () => {
     const { api: noMedia } = site(memoryAdapter({ media: false }));
     for (const path of ["media", "media/anything"]) {
       expect((await noMedia.handle(req(`/api/carrel/v1/${path}`))).status, path).toBe(501);

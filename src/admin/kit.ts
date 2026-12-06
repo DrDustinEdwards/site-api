@@ -209,6 +209,20 @@ export function changeId(): string {
   return crypto.randomUUID();
 }
 
+/**
+ * Cancels the schedule the host holds for a post whose write on the site has already succeeded. A cancel that fails
+ * is said in the outcome, not made the whole item's failure: the write stands and its Undo with it.
+ */
+export async function dropSchedule(source: ContentSource, id: string): Promise<string> {
+  try {
+    await source.schedules!.cancel(id);
+    return "";
+  } catch (error) {
+    logOf(source)({ contentKit: "schedule-cancel-failed", id, error: String(error) });
+    return " Its held schedule could not be canceled; cancel it from the schedule.";
+  }
+}
+
 function logOf(source: ContentSource) {
   return (entry: Record<string, unknown>) =>
     source.log ? source.log(entry) : console.error(JSON.stringify(entry));

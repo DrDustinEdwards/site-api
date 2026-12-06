@@ -135,7 +135,7 @@ export const ContentList = z.object({
   /** The order the site applied. Absent: the site did not sort as asked, so a caller sorts the page itself. */
   sorted: z.object({ sort: z.enum(CONTENT_SORTS), dir: SortDir }).optional(),
   /**
-   * The filters the site applied. A site that does not know a filter drops it it does not know and lists everything, so the
+   * The filters the site applied. A site that does not know a filter drops it and lists everything, so the
    * client refuses an answer that leaves out one it asked for, rather than show live posts as the trash.
    */
   filtered: z.array(z.enum(CONTENT_FILTERS)).optional(),

@@ -22,7 +22,7 @@ export type Contract = {
 };
 
 /**
- * The one break: v0.53.0 took scheduling out of the contract, since Carrel now holds a scheduled post and sends it at
+ * The one break: v0.54.0 took scheduling out of the contract, since Carrel now holds a scheduled post and sends it at
  * its time. Each earlier contract is read without the schedule routes, their bodies, the `scheduled` status and the
  * schedule properties, and every other rule here still holds against it.
  */

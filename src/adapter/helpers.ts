@@ -2,12 +2,12 @@ import { sha256Hex } from "@dustinedwards/site-runtime/encoding";
 import { CONTENT_FILTERS, PREVIEW_LINK_MAX_HOURS } from "../contract.js";
 import type { Capabilities, ContentFilter, ContentSort, ListQuery } from "../contract.js";
 
+import type { SiteAdapter } from "../adapter.js";
+
 /**
  * What the site's adapter offers, for the capabilities answer. A group the adapter lacks answers 501.
  * `store`: the site gave createSiteApi a store.
  */
-import type { SiteAdapter } from "../adapter.js";
-
 export function capabilitiesOf(
   adapter: SiteAdapter,
   options: { store?: boolean; hooks?: readonly string[] } = {},

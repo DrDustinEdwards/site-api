@@ -80,7 +80,9 @@ const SIGNATURES: Record<string, (b: Uint8Array) => boolean> = {
 /**
  * Content that runs when a site serves the file from its own origin: script, event handlers, embedded documents and
  * javascript: links in an SVG, and JavaScript actions in a PDF. Such a file is refused rather than cleaned, since the
- * package does not rewrite what an editor uploads.
+ * package does not rewrite what an editor uploads. A heuristic on the decoded bytes: the PDF test does not see a name
+ * written with `#xx` escapes or an action inside a compressed object stream, so it is a guard for an editor's mistake,
+ * not a scanner for hostile files (a site that serves uploads from its own origin sets a CSP on them as well).
  */
 const ACTIVE: Record<string, (b: Uint8Array) => boolean> = {
   "image/svg+xml": (b) => {
