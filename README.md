@@ -173,6 +173,8 @@ Every error answer is `application/problem+json` (RFC 9457, v0.17.0): `{ error, 
 | <a id="error-unknown-field"></a>`unknown-field`           | 400    | Unknown field      | The body or query has a field the contract does not name (v0.22.0); `field` names it. Nothing ran.                    |
 | <a id="error-internal"></a>`internal`                     | 500    | Internal error     | The site failed, or answered outside the contract. Logged on the site; nothing of it is passed on.                    |
 
+<a id="gone"></a>**A removed page.** With a store, deleting or trashing a live item leaves its public path in `gone_paths`, and a site that answers `tombstoneResponse` serves `410` for it: a problem document whose `type` ends `#gone` when the request asks for JSON, a small HTML page otherwise, never cached and not indexed. Publishing at that path again, or a rename onto it, clears it. This is the public page's answer, not one of the API's errors above.
+
 ## Changes by version
 
 Each release's changes to the contract, from v0.3.0 to now, are in [`docs/changes.md`](docs/changes.md).
