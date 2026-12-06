@@ -347,7 +347,10 @@ function failedFileMessage(outcome: { error?: string; message: string }): string
     : outcome.message;
 }
 
-/** A 404 from the site, as null; anything else is the caller's to handle. */
+/**
+ * A 404 from the site, as null, and a 400 too: every caller looks up an id a person typed or followed, and an id the
+ * site's own rules call invalid is, to that person, no such item. Anything else is the caller's to handle.
+ */
 export async function orNull<T>(read: Promise<T>): Promise<T | null> {
   try {
     return await read;

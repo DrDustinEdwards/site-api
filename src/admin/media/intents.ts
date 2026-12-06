@@ -1,6 +1,6 @@
 import { plural } from "@drdustinedwards/site-helpers/text";
 
-import { MediaId, MediaTag, type MediaDetail } from "../../contract.js";
+import { MediaId, type MediaDetail } from "../../contract.js";
 import {
   type Permissions,
   type ContentSource,
@@ -23,6 +23,7 @@ import {
   addFailure,
 } from "../kit.js";
 import { mediaOffers } from "./data.js";
+import { parseMediaTags } from "./shared.js";
 import {
   MEDIA_DONE,
   MEDIA_DONE_ONE,
@@ -66,38 +67,6 @@ const MEDIA_INTENTS = [
   "suggest",
 ] as const;
 export type MediaIntent = (typeof MEDIA_INTENTS)[number];
-
-/** A typed list of tags (commas between them) as a tag set: each in the site's spelling, unique, at most 12. */
-export function parseMediaTags(
-  raw: string | string[],
-): { ok: true; tags: string[] } | { ok: false; message: string } {
-  const tags: string[] = [];
-  for (const part of (Array.isArray(raw) ? raw : [raw]).flatMap((r) => r.split(/[,\n]+/))) {
-    if (part.trim() === "") continue;
-    const tag = part
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_]+/g, "-");
-    if (!MediaTag.safeParse(tag).success) {
-      return {
-        ok: false,
-        message: `"${part.trim()}" cannot be a tag. A tag is lower case words and numbers joined by hyphens, up to 32 characters.`,
-      };
-    }
-    if (!tags.includes(tag)) tags.push(tag);
-  }
-  if (tags.length > 12) return { ok: false, message: "A file carries at most 12 tags." };
-  return { ok: true, tags };
-}
-
-export function megabytes(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
-    : `${Math.ceil(bytes / 1024)} KB`;
-}
-
-/** The most rounds one empty-trash intent sends; each round deletes up to the site's limit. */
-export const EMPTY_ROUNDS = 20;
 
 /**
  * Runs one posted intent on one site's media library. Bulk intents go to the site as one bulk

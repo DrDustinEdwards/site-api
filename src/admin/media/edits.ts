@@ -28,7 +28,7 @@ import {
   addFailure,
   firstResult,
 } from "../kit.js";
-import { EMPTY_ROUNDS, megabytes, parseMediaTags } from "./intents.js";
+import { EMPTY_ROUNDS, megabytes, parseMediaTags } from "./shared.js";
 import { MEDIA_DONE } from "./uploads.js";
 
 /** Saves a file's credit, license, source address and license end, each the whole value after it. */

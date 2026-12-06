@@ -51,6 +51,8 @@ export interface ConformanceConfig {
   author?: string;
   /** How long the probe waits for a hook to record its run, or a purged page to change its answer, in milliseconds. 5000 by default. */
   hookWaitMs?: number;
+  /** How long any one request may take before the check fails instead of hanging, in milliseconds. 30000 by default. */
+  timeoutMs?: number;
 }
 
 interface ConformanceCheck {
@@ -75,7 +77,10 @@ export interface ConformanceReport {
 }
 
 export async function runConformance(config: ConformanceConfig): Promise<ConformanceReport> {
-  const doFetch = config.fetch ?? fetch;
+  const underlying = config.fetch ?? fetch;
+  // A site that never answers fails its check; it does not hang the run (and with it a health check).
+  const doFetch: typeof fetch = (input, init) =>
+    underlying(input, { signal: AbortSignal.timeout(config.timeoutMs ?? 30_000), ...init });
   const origin = config.baseUrl.replace(/\/+$/, "");
   const auth = { authorization: `Bearer ${config.key}` };
   const checks: ConformanceCheck[] = [];
