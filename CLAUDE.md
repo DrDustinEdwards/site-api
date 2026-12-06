@@ -1,6 +1,6 @@
 # CLAUDE.md - site-api
 
-The standard site API every site includes so Carrel can edit and publish its content (`@dustinedwards/site-api`). `README.md` is the reference.
+The standard site API every site includes so Carrel can edit and publish its content (`@dustinedwards/site-api`). `README.md` is the reference; `docs/changes.md` lists what each version changed.
 
 ## Rules for this repo
 
