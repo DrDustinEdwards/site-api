@@ -32,6 +32,10 @@ export const media = sqliteTable(
     rev: integer("rev").notNull().default(0),
     placeholder: text("placeholder"),
     color: text("color"),
+    decorative: integer("decorative", { mode: "boolean" }).notNull().default(false),
+    copyright: text("copyright").notNull().default(""),
+    licenseUrl: text("license_url"),
+    acquireLicenseUrl: text("acquire_license_url"),
   },
   (t) => [index("media_sha256").on(t.sha256)],
 );
