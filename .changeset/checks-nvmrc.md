@@ -1,0 +1,4 @@
+---
+---
+
+checks.yml reads `.nvmrc`.
