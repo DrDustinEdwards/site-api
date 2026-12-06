@@ -215,7 +215,7 @@ export function createSiteClient(config: SiteClientConfig) {
       /**
        * Answers MediaUploadResult, the item with `duplicateOf` where the site already held these bytes (nothing new
        * was stored), `embedded` and `resizedFrom`. `resize: "no"` keeps this file's size on a site that shrinks uploads.
-       * `alt`, or `decorative: true`, is required; a site refuses an upload with neither (400).
+       * `alt`, or `decorative: true`, is optional since v0.30.0.
        */
       upload: async (input: {
         bytes: Uint8Array;
