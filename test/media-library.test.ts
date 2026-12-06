@@ -258,6 +258,23 @@ describe("media library", () => {
     ]);
   });
 
+  it("asks the site's reference check about the page's own files, and about every file only for the unattached lens or the used sort", async () => {
+    const asked: Array<string[] | undefined> = [];
+    const { adapter } = library({
+      usage: async (keys?: string[]) => (asked.push(keys), new Map<string, MediaUse[]>()),
+    });
+    const one = await upload(adapter, png(10, 10));
+    const two = await upload(adapter, png(11, 11), "A second picture");
+    asked.length = 0;
+    await adapter.list({ limit: 1 });
+    expect(asked).toEqual([[expect.any(String)]]);
+    asked.length = 0;
+    await adapter.list({ lens: "unattached", limit: 1 });
+    await adapter.list({ sort: "used", limit: 1 });
+    expect(asked).toEqual([undefined, undefined]);
+    expect([one.id, two.id]).toHaveLength(2);
+  });
+
   it("finds a re-upload, counts uses, refuses a delete in use and keeps copies in a backups bucket", async () => {
     const uses = new Map<string, MediaUse[]>();
     const backups = bucket();

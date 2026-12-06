@@ -123,6 +123,16 @@ describe("the content trash", () => {
     );
   });
 
+  it("refuses to publish a post that is in the trash, as a real site does", async () => {
+    const { client: c } = client(memoryAdapter());
+    const a = await c.saveDraft("a", { source: "# A\n", expectedVersion: null, changeId: "c1" });
+    const trashed = await c.trash("a", { expectedVersion: a.version, changeId: "c2" });
+    await expect(
+      c.publish("a", { expectedVersion: trashed.version, changeId: "c3" }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect((await c.get("a")).status).toBe("draft");
+  });
+
   // The two ways a deletion that cannot be undone could reach a post that is not old trash.
   it("never empties a trashed date it cannot read, and refuses a trash list from a site that ignored the filter", async () => {
     const adapter = memoryAdapter();

@@ -14,7 +14,8 @@ import {
   recordDone,
   result,
 } from "../kit.js";
-import { type MediaIntent, megabytes } from "./intents.js";
+import type { MediaIntent } from "./intents.js";
+import { megabytes } from "./shared.js";
 
 export const MEDIA_DONE: Record<MediaIntent, string> = {
   upload: "Uploaded",

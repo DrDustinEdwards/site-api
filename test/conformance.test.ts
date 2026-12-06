@@ -583,3 +583,15 @@ describe("conformance", () => {
     expect(report.checks.map((c) => c.name)).not.toContain("stale expectedVersion: refused");
   });
 });
+
+describe("a site that never answers", () => {
+  it("fails its checks within the timeout instead of hanging the run", async () => {
+    const hang = ((_url: unknown, init?: RequestInit) =>
+      new Promise((_, reject) =>
+        init?.signal?.addEventListener("abort", () => reject(new Error("timed out"))),
+      )) as typeof fetch;
+    const report = await runConformance({ baseUrl: ORIGIN, key: KEY, fetch: hang, timeoutMs: 50 });
+    expect(report.ok).toBe(false);
+    expect(report.checks.every((c) => !c.ok || c.detail !== undefined)).toBe(true);
+  });
+});

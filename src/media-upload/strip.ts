@@ -1,5 +1,6 @@
 import { escapeXml } from "@drdustinedwards/site-helpers/xml";
 import { crc32, sha256Hex } from "@dustinedwards/site-runtime/encoding";
+import { errorMessage, logEvent } from "@dustinedwards/site-runtime/log";
 
 import { ascii } from "../media.js";
 import { concatBytes } from "@dustinedwards/site-runtime/encoding";
@@ -149,8 +150,14 @@ export function stripMetadata(bytes: Uint8Array, contentType: string): Uint8Arra
               ? cleanHeif(bytes)
               : bytes;
     return same(out, bytes) ? bytes : out;
-  } catch {
-    // A block too malformed to walk is left as it came, as readEmbedded leaves it unread.
+  } catch (error) {
+    // A block too malformed to walk is left as it came, as readEmbedded leaves it unread, and that file may still hold
+    // its private fields: the log says so (type and reason only, never the bytes), so it is not silent.
+    logEvent(
+      "media_strip_unreadable",
+      { content_type: contentType, error: errorMessage(error) },
+      { level: "warn" },
+    );
     return bytes;
   }
 }

@@ -11,7 +11,7 @@
 
 import { crc32, deflateSync } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { toArrayBuffer } from "../src/media-kit.js";
 import {
   fileNameFor,
@@ -88,6 +88,26 @@ describe("IPTC text", () => {
     expect(
       readEmbedded(jpegWithIptc(Buffer.from("Zoë Ångström", "latin1")), "image/jpeg").credit,
     ).toBe("Zoë Ångström");
+  });
+});
+
+describe("stripMetadata on a file it cannot walk", () => {
+  it("hands the bytes back as they came and says so in the log, with the type and reason only", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Bytes whose reading throws, standing for a block the cleaner cannot walk.
+    const broken = new Proxy(new Uint8Array(8), {
+      get(target, key) {
+        if (key === "length" || key === "subarray") throw new Error("cannot walk this block");
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+    expect(stripMetadata(broken, "image/jpeg")).toBe(broken);
+    const lines = warn.mock.calls.map((c) => String(c[0]));
+    warn.mockRestore();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("media_strip_unreadable");
+    expect(lines[0]).toContain("image/jpeg");
+    expect(lines[0]).toContain("cannot walk this block");
   });
 });
 

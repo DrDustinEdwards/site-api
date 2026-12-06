@@ -250,6 +250,9 @@ export function memoryContent(options: MemoryAdapterOptions, now: () => Date) {
     },
     async publish(id, input) {
       const previous = existing(id, input.expectedVersion);
+      // A trashed post is restored first: published and in the trash at once is a state no real site keeps.
+      if (previous.doc.trashedAt)
+        throw new RefusedError("This post is in the trash; restore it first.");
       const redate = input.publishedAt ? { redate: new Date(input.publishedAt).toISOString() } : {};
       return write(
         id,

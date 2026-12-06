@@ -27,7 +27,9 @@ export function readMethods(core: LibraryCore, options: MediaLibraryOptions) {
       // The cursor first: a change that lands while the page is read is in the next poll, not lost between them.
       const cursor = String(await store.changeCursor());
       const records = await store.all();
-      const uses = options.usage ? await usesOf() : undefined;
+      // The reference check over every file only where the lens or the sort needs it; a plain page asks about its own.
+      const needsAllUses = query.lens === "unattached" || query.sort === "used";
+      let uses = options.usage && needsAllUses ? await usesOf() : undefined;
       const hashes = new Map<string, number>();
       for (const r of records) if (r.sha256) hashes.set(r.sha256, (hashes.get(r.sha256) ?? 0) + 1);
       const today = now().toISOString().slice(0, 10);
@@ -75,6 +77,7 @@ export function readMethods(core: LibraryCore, options: MediaLibraryOptions) {
         );
       });
       const page = sorted.slice(start, start + query.limit);
+      if (options.usage && !needsAllUses) uses = await usesOf(page.map((r) => r.key));
       return {
         items: page.map((r) => itemOf(r, uses)),
         nextCursor: start + query.limit < sorted.length ? String(start + query.limit) : null,
