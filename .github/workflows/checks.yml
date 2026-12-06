@@ -40,6 +40,6 @@ jobs:
     uses: DrDustinEdwards/devkit/.github/workflows/pr.yml@601e8926d36420fa0d587f8f38364e215931df90 # v0.73.0
     with:
       review: true
-      node-version-file: package.json
+      node-version-file: .nvmrc
       # A package, not a Worker.
       deploy-install: false

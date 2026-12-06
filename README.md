@@ -16,6 +16,8 @@ Use the newest release tag (the releases page lists it). A site also installs `@
 
 npm builds `dist/` on install through the `prepare` script.
 
+Node: `engines` in `package.json` is a range (`>=26.11.1`) because this is a library that sites install; `.nvmrc` pins the one version, 26.13.1, that CI runs.
+
 ## Mount it on a site
 
 ```ts
