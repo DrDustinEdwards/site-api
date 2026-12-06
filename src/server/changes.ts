@@ -58,8 +58,9 @@ export function pageChanges({
   hooks: PublishHook[];
   log: Log;
 }) {
+  /** A read the store could not answer throws: null means the item does not exist, and "does not exist" decides tombstones and recovery. */
   async function pageOf(id: string): Promise<Page> {
-    const doc = await adapter.content.get(id).catch(() => null);
+    const doc = await adapter.content.get(id);
     return { path: doc?.path ?? null, status: doc?.status ?? null, version: doc?.version ?? null };
   }
 
