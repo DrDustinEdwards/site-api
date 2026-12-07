@@ -5,14 +5,15 @@ import { assertMirror } from "@dustinedwards/site-runtime/drizzle-check";
 import { getTableName } from "drizzle-orm";
 import { it } from "vitest";
 import * as mirrors from "../src/drizzle.js";
-import { MEDIA_LIBRARY_SQL } from "../src/media-store.js";
+import { MEDIA_LIBRARY_RIGHTS_SQL, MEDIA_LIBRARY_SQL } from "../src/media-store.js";
 import { SITE_API_STORE_SQL } from "../src/store.js";
 
-const { media, mediaRevisions, mediaChanges, ...store } = mirrors;
+const { media, mediaWithRights, mediaRevisions, mediaChanges, ...store } = mirrors;
 
 it.each(
   [
     ...[media, mediaRevisions, mediaChanges].map((table) => [table, MEDIA_LIBRARY_SQL] as const),
+    [mediaWithRights, MEDIA_LIBRARY_SQL + MEDIA_LIBRARY_RIGHTS_SQL] as const,
     ...Object.values(store).map((table) => [table, SITE_API_STORE_SQL] as const),
   ].map(([table, sql]) => [getTableName(table), table, sql] as const),
 )("the mirror of %s matches its SQL", (_name, table, sql) => assertMirror(table, sql));
