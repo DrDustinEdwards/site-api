@@ -1,4 +1,4 @@
-// d1MediaStore's optional columns: a site on the older `media` table runs MEDIA_LIBRARY_RIGHTS_SQL and opts in with `keeps`.
+// d1MediaStore's optional columns: a site that keeps them runs MEDIA_LIBRARY_RIGHTS_SQL and opts in with `keeps`.
 
 import { expect, it } from "vitest";
 import { d1MediaStore, MEDIA_LIBRARY_RIGHTS_SQL, MEDIA_LIBRARY_SQL } from "../src/media-store.js";
@@ -28,14 +28,13 @@ const record = {
   color: null,
 };
 
-/** The table as sites created it before the flag and the rights columns. */
-const OLD_SQL = MEDIA_LIBRARY_SQL.replace(
-  /,\n {2}decorative INTEGER[\s\S]*?acquire_license_url TEXT\n\);/,
-  "\n);",
-);
+/** The table with the flag and the rights columns added. */
+const RIGHTS_SQL = MEDIA_LIBRARY_SQL + MEDIA_LIBRARY_RIGHTS_SQL;
 
 it("keeps decorative and the rights fields through a write and a read", async () => {
-  const store = d1MediaStore(d1(MEDIA_LIBRARY_SQL), { keeps: { decorative: true, rights: true } });
+  const store = d1MediaStore(d1(RIGHTS_SQL), {
+    keeps: { decorative: true, rights: true },
+  });
   await store.insert({
     ...record,
     decorative: true,
@@ -60,18 +59,21 @@ it("keeps decorative and the rights fields through a write and a read", async ()
 });
 
 it("drops the optional fields where the store does not keep them", async () => {
-  const store = d1MediaStore(d1(MEDIA_LIBRARY_SQL));
+  const store = d1MediaStore(d1(RIGHTS_SQL));
   await store.insert({ ...record, decorative: true, copyright: "(c) A" });
   const read = await store.record(record.key);
   expect(read).not.toHaveProperty("decorative");
   expect(read).not.toHaveProperty("copyright");
 });
 
-it("moves an older table to the new columns without losing a row", async () => {
-  expect(OLD_SQL).not.toContain("decorative");
-  const db = d1(OLD_SQL);
+it("moves a table to the new columns without losing a row", async () => {
+  expect(MEDIA_LIBRARY_SQL).not.toContain("decorative");
+  const db = d1(MEDIA_LIBRARY_SQL);
   await d1MediaStore(db).insert(record);
   db.db.exec(MEDIA_LIBRARY_RIGHTS_SQL);
   const store = d1MediaStore(db, { keeps: { decorative: true, rights: true } });
-  expect(await store.record(record.key)).toMatchObject({ decorative: false, copyright: "" });
+  expect(await store.record(record.key)).toMatchObject({
+    decorative: false,
+    copyright: "",
+  });
 });

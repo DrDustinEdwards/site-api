@@ -20,7 +20,7 @@ export interface D1BatchLike extends D1Like {
  * The migration for a site new to the library. Times are ISO 8601 UTC; `rev` is the file's version; `tags` a JSON array
  * in the contract's spelling; `focus` "XxY". Each earlier set of a file's bytes is a `media_revisions` row naming its copy
  * (`copy_key`). The triggers log every insert, update and delete of a row, so no write path can forget to. A site that
- * created `media` before `decorative` and the rights columns ran MEDIA_LIBRARY_RIGHTS_SQL once, then passes
+ * keeps the `decorative` flag and the rights fields runs MEDIA_LIBRARY_RIGHTS_SQL once after this, then passes
  * `d1MediaStore(db, { keeps: { decorative: true, rights: true } })`; without it those fields are dropped on a write.
  */
 export const MEDIA_LIBRARY_SQL = `CREATE TABLE media (
@@ -44,11 +44,7 @@ export const MEDIA_LIBRARY_SQL = `CREATE TABLE media (
   trashed_at TEXT,
   rev INTEGER NOT NULL DEFAULT 0,
   placeholder TEXT,
-  color TEXT,
-  decorative INTEGER NOT NULL DEFAULT false,
-  copyright TEXT NOT NULL DEFAULT '',
-  license_url TEXT,
-  acquire_license_url TEXT
+  color TEXT
 );
 CREATE INDEX media_sha256 ON media (sha256);
 CREATE TABLE media_revisions (
@@ -78,7 +74,7 @@ CREATE TRIGGER media_changes_delete AFTER DELETE ON media BEGIN
 END;
 `;
 
-/** For a `media` table made before the decorative flag and the rights columns: adds them. Run once per site. */
+/** Adds the decorative flag and the rights columns to `media`. Run once per site that keeps them; its Drizzle table is `mediaWithRights`. */
 export const MEDIA_LIBRARY_RIGHTS_SQL = `ALTER TABLE media ADD COLUMN decorative INTEGER NOT NULL DEFAULT false;
 ALTER TABLE media ADD COLUMN copyright TEXT NOT NULL DEFAULT '';
 ALTER TABLE media ADD COLUMN license_url TEXT;
@@ -248,7 +244,7 @@ function assignments(
 }
 
 export interface D1MediaStoreOptions {
-  /** The optional fields the site's `media` table has (MEDIA_LIBRARY_SQL, or MEDIA_LIBRARY_RIGHTS_SQL run on an older table). Absent: neither. */
+  /** The optional fields the site's `media` table has (MEDIA_LIBRARY_SQL with MEDIA_LIBRARY_RIGHTS_SQL run on it). Absent: neither. */
   keeps?: Keeps;
   /**
    * The site's own check that a file is still used, as a SQL condition on `?` (bound to the file's key) over its own
@@ -263,7 +259,10 @@ export function d1MediaStore(
   db: D1BatchLike,
   options: D1MediaStoreOptions = {},
 ): MediaLibraryStore {
-  const keeps: Keeps = { decorative: options.keeps?.decorative, rights: options.keeps?.rights };
+  const keeps: Keeps = {
+    decorative: options.keeps?.decorative,
+    rights: options.keeps?.rights,
+  };
   const cols = columnsFor(keeps);
   const toRecord = (row: Row) => recordOf(row, keeps);
   const one = async (key: string) => {

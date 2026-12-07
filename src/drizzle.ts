@@ -5,39 +5,47 @@
  * its SQL with site-runtime's ./drizzle-check. The triggers on `media` that fill `media_changes` are the SQL's alone:
  * drizzle-kit neither knows nor drops them.
  */
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /** ./media-store MEDIA_LIBRARY_SQL: one row per file, written only by d1MediaStore. `tags` is a JSON array of strings. */
-export const media = sqliteTable(
+const mediaColumns = {
+  key: text("key").primaryKey(),
+  filename: text("filename"),
+  contentType: text("content_type").notNull(),
+  bytes: integer("bytes").notNull(),
+  width: integer("width"),
+  height: integer("height"),
+  sha256: text("sha256").notNull(),
+  alt: text("alt").notNull().default(""),
+  caption: text("caption").notNull().default(""),
+  tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
+  focus: text("focus"),
+  credit: text("credit").notNull().default(""),
+  license: text("license").notNull().default(""),
+  sourceUrl: text("source_url"),
+  licenseExpires: text("license_expires"),
+  takenAt: text("taken_at"),
+  uploadedAt: text("uploaded_at").notNull(),
+  trashedAt: text("trashed_at"),
+  rev: integer("rev").notNull().default(0),
+  placeholder: text("placeholder"),
+  color: text("color"),
+};
+const mediaIndexes = (t: { sha256: AnySQLiteColumn }) => [index("media_sha256").on(t.sha256)];
+
+export const media = sqliteTable("media", mediaColumns, mediaIndexes);
+
+/** `media` after MEDIA_LIBRARY_RIGHTS_SQL: the decorative flag and the rights fields, for a site that opts in with `keeps`. */
+export const mediaWithRights = sqliteTable(
   "media",
   {
-    key: text("key").primaryKey(),
-    filename: text("filename"),
-    contentType: text("content_type").notNull(),
-    bytes: integer("bytes").notNull(),
-    width: integer("width"),
-    height: integer("height"),
-    sha256: text("sha256").notNull(),
-    alt: text("alt").notNull().default(""),
-    caption: text("caption").notNull().default(""),
-    tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
-    focus: text("focus"),
-    credit: text("credit").notNull().default(""),
-    license: text("license").notNull().default(""),
-    sourceUrl: text("source_url"),
-    licenseExpires: text("license_expires"),
-    takenAt: text("taken_at"),
-    uploadedAt: text("uploaded_at").notNull(),
-    trashedAt: text("trashed_at"),
-    rev: integer("rev").notNull().default(0),
-    placeholder: text("placeholder"),
-    color: text("color"),
+    ...mediaColumns,
     decorative: integer("decorative", { mode: "boolean" }).notNull().default(false),
     copyright: text("copyright").notNull().default(""),
     licenseUrl: text("license_url"),
     acquireLicenseUrl: text("acquire_license_url"),
   },
-  (t) => [index("media_sha256").on(t.sha256)],
+  mediaIndexes,
 );
 
 /** MEDIA_LIBRARY_SQL: every set of bytes a file has had; an earlier set is kept under `copy_key`. */
