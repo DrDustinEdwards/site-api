@@ -3,6 +3,7 @@
 
 import { errorMessage } from "@dustinedwards/site-runtime/log";
 import type { ContentStatus } from "./contract.js";
+import { siteApiLog } from "./log.js";
 
 /**
  * publish: the item went live (a first publish, or a publish again). update: a live
@@ -112,6 +113,8 @@ export type SubmitIndexNow = (input: {
   origin: string;
   key: string;
   urls: string[];
+  /** Prelum's report of each engine's answer when none took the ping (older Prelum versions ignore it). */
+  log?: (entry: Record<string, unknown>) => void;
 }) => Promise<boolean>;
 
 /**
@@ -135,6 +138,8 @@ export function indexNowHook(options: {
         key: options.key,
         // A rename's old address now redirects: the engines hear both.
         urls: event.previousUrl ? [event.url, event.previousUrl] : [event.url],
+        // So a failed ping names the engine and the status it answered, not only "the hook reported a failure".
+        log: (entry) => siteApiLog({ siteApi: "indexnow-refused", url: event.url, ...entry }),
       });
     },
   };
