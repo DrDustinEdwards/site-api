@@ -24,6 +24,7 @@ export {
 export * from "./media-kit.js";
 export * from "./media-upload.js";
 export * from "./media-library.js";
+export * from "./media-site.js";
 export {
   d1MediaStore,
   MEDIA_LIBRARY_RIGHTS_SQL,
