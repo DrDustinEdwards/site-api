@@ -25,7 +25,7 @@ jobs:
     # A called workflow holds no more than this job grants: the write lets it push code-map.json to the code-map branch.
     permissions:
       contents: write
-    uses: DrDustinEdwards/devkit/.github/workflows/code-map.yml@272c51ee3b95763319eb39d5928a72df66972186 # v0.74.3
+    uses: DrDustinEdwards/devkit/.github/workflows/code-map.yml@558a8d0674bb6afb16fdde48327367321aaec949 # v0.75.0
     with:
       node-version-file: .nvmrc
       coverage-command: npx vitest run --coverage.enabled --coverage.provider=v8 --coverage.reporter=json --coverage.include=src/**
