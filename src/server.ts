@@ -255,7 +255,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           ...(action === "rename" && typeof sent.newId === "string" ? { newId: sent.newId } : {}),
           action,
           changeId: typeof changeId === "string" ? changeId : null,
-          before: await changes.pageOf(id),
+          before: await changes.readPage(id),
         };
         row = await changes.open(change);
       }
@@ -271,7 +271,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
           log({ siteApi: "page-change-failed", error: String(error) });
         // A read that fails after the write cannot tell whether the item stands, so nothing is settled from a guess.
         const after = await (
-          action === "delete" ? Promise.resolve(null) : changes.pageOf(change.newId ?? id)
+          action === "delete" ? Promise.resolve(null) : changes.readPage(change.newId ?? id)
         ).then(
           (page) => ({ page }),
           (error) => (failed(error), null),

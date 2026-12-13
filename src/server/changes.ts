@@ -59,7 +59,7 @@ export function pageChanges({
   log: Log;
 }) {
   /** A read the store could not answer throws: null means the item does not exist, and "does not exist" decides tombstones and recovery. */
-  async function pageOf(id: string): Promise<Page> {
+  async function readPage(id: string): Promise<Page> {
     const doc = await adapter.content.get(id);
     return { path: doc?.path ?? null, status: doc?.status ?? null, version: doc?.version ?? null };
   }
@@ -218,7 +218,7 @@ export function pageChanges({
   async function resolve(retry: HookRetry): Promise<void> {
     const change = JSON.parse(retry.event) as Change;
     try {
-      const after = await pageOf(change.newId ?? change.id);
+      const after = await readPage(change.newId ?? change.id);
       const gone = change.action === "delete" || change.action === "trash";
       if (change.hooksKept) {
         // Only the tombstone is left, and only while the item still stands as the change left it.
@@ -244,5 +244,5 @@ export function pageChanges({
     }
   }
 
-  return { pageOf, open, drop, settle, resolve };
+  return { readPage, open, drop, settle, resolve };
 }
