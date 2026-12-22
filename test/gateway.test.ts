@@ -101,7 +101,7 @@ describe("siteApiStep", () => {
         ...body({ expectedVersion: saved.version, changeId: "c2" }),
       }),
     );
-    expect(((await published?.json()) as { mine?: boolean }).mine).toBeUndefined();
+    expect(((await published!.json()) as { mine?: boolean }).mine).toBeUndefined();
     expect(purged).toEqual(["carrel POST /api/carrel/v1/content/shadowed/publish"]);
   });
 
