@@ -20,8 +20,10 @@ import {
   describeFailure,
   fail,
   readQuery,
+  MAX_BODY_BYTES,
   refuseAnyQuery,
   type Route,
+  type SiteRoute,
 } from "./server/http.js";
 import { insightRoutes } from "./server/insight.js";
 import { mediaRoutes } from "./server/media.js";
@@ -49,6 +51,7 @@ export { tombstoneResponse, gonePath, tombstoned } from "./store.js";
 export { HOOK_BACKOFF_MINUTES } from "./server/changes.js";
 export { PREVIEW_LINK_PATH } from "./server/preview-links.js";
 
+export type { SiteRoute } from "./server/http.js";
 export type {
   RateLimiter,
   SiteApiSecrets,
@@ -127,6 +130,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
       ]
     : [];
 
+  const own: SiteRoute[] = config.routes ?? [];
   const routes: Route[] = [
     ...contentRoutes(adapter, { store: Boolean(store), hooks: publishHooks }),
     ...hookRuns,
@@ -134,6 +138,7 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     ...(mentions ? mentionsRoutes(mentions) : []),
     ...(store ? previewLinkRoutes(adapter, store) : []),
     ...(insight ? insightRoutes(insight) : []),
+    ...own,
   ];
 
   // Groups a site has not implemented. Media, mentions and insight leave this list when the adapter has them, preview
@@ -232,12 +237,13 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     let row: Awaited<ReturnType<typeof changes.open>> = null;
     try {
       let run = request;
-      if (store && request.method !== "GET" && REPLAYED.test(path)) {
+      const mine = own.find((route) => route === hit.route);
+      if (store && request.method !== "GET" && (mine || REPLAYED.test(path))) {
         const claimed = await claim(
           store,
           request,
           path,
-          bodyCap(path, media?.limits.maxBytes ?? 0),
+          mine ? (mine.maxBodyBytes ?? MAX_BODY_BYTES) : bodyCap(path, media?.limits.maxBytes ?? 0),
           log,
         );
         // A replayed answer has run its hooks already, the first time.
@@ -325,6 +331,14 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
   return {
     matches: (request) => insidePrefix(new URL(request.url).pathname),
     handle,
+    siteRoute: (request) => {
+      const path = new URL(request.url).pathname.slice(PREFIX.length) || "/";
+      // The route that answers, as `handle` picks it: a contract route on the same path and method is not the site's.
+      const hit = routes.find(
+        (route) => route.method === request.method && route.pattern.test(path),
+      );
+      return own.find((route) => route === hit);
+    },
     runMaintenance,
     // HEAD as well, so a link checker's HEAD meets the same noindex answer as a browser's GET.
     matchesPreviewLink: (request) =>

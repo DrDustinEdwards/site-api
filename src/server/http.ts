@@ -208,6 +208,17 @@ export type Route = {
   run: (m: RegExpMatchArray, url: URL, request: Request) => Promise<Response>;
 };
 
+/**
+ * A route of the site's own under the prefix, for what the contract does not carry (`routes` in the config). It runs
+ * behind the same guard as every contract route and after them, so it can add a path but never replace one. `pattern`
+ * is matched against the path after the prefix. What it throws is answered as a contract route's is: `NotFoundError`
+ * 404, `RefusedError` 422, anything else 500. On a site with a store, a write that carries a change id (`?changeId=`,
+ * or `changeId` in a JSON body) is safe to retry; its body is read first, at most `maxBodyBytes` (default
+ * `MAX_BODY_BYTES`). `purges` is true when a write here changes a public page, so the gateway step purges the stored
+ * pages after it; left out, nothing is purged.
+ */
+export type SiteRoute = Route & { maxBodyBytes?: number; purges?: boolean };
+
 export const ID = "([^/]+)";
 
 /** A path segment decoded and checked against its shape; what is refused names the thing it should have been. */

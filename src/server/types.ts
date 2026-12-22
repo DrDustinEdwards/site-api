@@ -1,6 +1,7 @@
 import type { SiteAdapter } from "../adapter.js";
 import type { PublishHook } from "../hooks.js";
 import type { SiteApiStore } from "../store.js";
+import type { SiteRoute } from "./http.js";
 
 /** The site's RateLimiter Durable Object namespace (site-runtime ./rate-limit/durable-object), which counts exactly. */
 export interface RateLimiter {
@@ -46,6 +47,8 @@ export interface SiteApiConfig {
    * mentions is safe to retry under its change id (capabilities.replay); a preview link's create and revoke are not. Absent: nothing is kept between requests.
    */
   store?: SiteApiStore;
+  /** The site's own routes under the prefix, behind the same guard (`SiteRoute`). */
+  routes?: SiteRoute[];
 }
 
 /** What one `runMaintenance` pass did. */
@@ -75,6 +78,8 @@ export interface SiteApi {
   /** True when the request's path is inside the prefix. Mount the handler only where this holds. */
   matches(request: Request): boolean;
   handle(request: Request, ctx?: WaitUntil): Promise<Response>;
+  /** The site's own route this request is for (`routes`), if it is one. */
+  siteRoute(request: Request): SiteRoute | undefined;
   /**
    * The site's maintenance pass: prunes the store, empties the content trash of items past TRASH_DAYS and runs failed
    * publish hooks again. Call it from the site's cron (`scheduled()`, under `ctx.waitUntil`); safe to run as often as wanted.

@@ -82,6 +82,30 @@ The guard runs in this order: prefix, key check, rate limit, key refusal, route.
 
 The key reaches only this prefix. It cannot deploy, configure, manage users or touch code.
 
+### A site's own routes
+
+A site that needs a route the contract does not carry passes it as `routes` (to `createSiteApi` or `standardSiteApi`), and it runs behind the guard above: no second copy of the key check or the limit.
+
+```ts
+import { NotFoundError, RefusedError, type SiteRoute } from "@dustinedwards/site-api";
+
+const routes: SiteRoute[] = [
+  {
+    method: "POST",
+    pattern: /^\/releases\/([^/]+)\/chapters$/, // matched against the path after /api/carrel/v1
+    query: true, // the route reads its own query; without this any query is refused
+    maxBodyBytes: 6_000_000, // the most a write's body may be when it is read for a retry; default 4,000,000
+    run: async (match, url, request) => Response.json(await saveChapter(match[1], request)),
+  },
+];
+```
+
+- The contract's routes are matched first, so a site route adds a path and never replaces one. A caller without the key cannot tell it from an unknown route.
+- What `run` throws is answered as a contract route's is: `NotFoundError` 404, `RefusedError` 422, anything else 500 `internal`.
+- On a site with a `store`, a write that carries a change id (`?changeId=`, or `changeId` in a JSON body) is safe to retry: the same request gets its first answer back and `run` is not called again.
+- Mounted through `siteApiStep`, a write here purges the stored pages only when the route says `purges: true`.
+- These routes are the site's own. They are not in the schema hash or `meta.capabilities`, and Carrel calls one only because it knows that site.
+
 `limiter` is the site's RateLimiter Durable Object namespace, the one its other limits use (site-runtime's `./rate-limit/durable-object`, exported by the Worker and bound in `wrangler.jsonc`). Not a Workers `ratelimit` binding: Cloudflare documents it as approximate and per location, and it let requests past when measured. Tests pass `memoryLimiter()` from `./testing`.
 
 ## The contract
