@@ -214,9 +214,10 @@ export type Route = {
  * is matched against the path after the prefix. What it throws is answered as a contract route's is: `NotFoundError`
  * 404, `RefusedError` 422, anything else 500. On a site with a store, a write that carries a change id (`?changeId=`,
  * or `changeId` in a JSON body) is safe to retry; its body is read first, at most `maxBodyBytes` (default
- * `MAX_BODY_BYTES`).
+ * `MAX_BODY_BYTES`). `purges` is true when a write here changes a public page, so the gateway step purges the stored
+ * pages after it; left out, nothing is purged.
  */
-export type SiteRoute = Route & { maxBodyBytes?: number };
+export type SiteRoute = Route & { maxBodyBytes?: number; purges?: boolean };
 
 export const ID = "([^/]+)";
 

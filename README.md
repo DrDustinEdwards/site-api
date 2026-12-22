@@ -103,6 +103,7 @@ const routes: SiteRoute[] = [
 - The contract's routes are matched first, so a site route adds a path and never replaces one. A caller without the key cannot tell it from an unknown route.
 - What `run` throws is answered as a contract route's is: `NotFoundError` 404, `RefusedError` 422, anything else 500 `internal`.
 - On a site with a `store`, a write that carries a change id (`?changeId=`, or `changeId` in a JSON body) is safe to retry: the same request gets its first answer back and `run` is not called again.
+- Mounted through `siteApiStep`, a write here purges the stored pages only when the route says `purges: true`.
 - These routes are the site's own. They are not in the schema hash or `meta.capabilities`, and Carrel calls one only because it knows that site.
 
 `limiter` is the site's RateLimiter Durable Object namespace, the one its other limits use (site-runtime's `./rate-limit/durable-object`, exported by the Worker and bound in `wrangler.jsonc`). Not a Workers `ratelimit` binding: Cloudflare documents it as approximate and per location, and it let requests past when measured. Tests pass `memoryLimiter()` from `./testing`.

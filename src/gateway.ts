@@ -89,7 +89,8 @@ export function siteApiStep<E>(
     if (api.matchesPreviewLink(request)) return api.servePreviewLink(request);
     if (!api.matches(request)) return undefined;
     const response = await api.handle(request, ctx);
-    if (!(await changesNothingPublic(request, response, kit.url)))
+    const mine = api.siteRoute(request);
+    if (mine ? mine.purges : !(await changesNothingPublic(request, response, kit.url)))
       kit.purgeAfterWrite(request, response, `carrel ${request.method} ${kit.url.pathname}`);
     return response;
   };

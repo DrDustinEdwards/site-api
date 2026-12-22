@@ -44,6 +44,28 @@ describe("siteApiStep", () => {
     expect(purged).toEqual(["carrel GET /api/carrel/v1/meta"]);
   });
 
+  it("purges after a site's own route only when the route says its writes change a page", async () => {
+    const purged: string[] = [];
+    const route = (name: string, purges?: boolean) => ({
+      method: "POST",
+      pattern: new RegExp(`^/${name}$`),
+      ...(purges === undefined ? {} : { purges }),
+      run: async () => Response.json({ ok: true }),
+    });
+    const run = stepRunner(
+      createSiteApi({
+        adapter: memoryAdapter(),
+        key: KEY,
+        limiter: allow,
+        routes: [route("quiet"), route("loud", true)],
+      }),
+      purged,
+    );
+    expect((await run(req("/api/carrel/v1/quiet", { method: "POST" })))?.status).toBe(200);
+    expect((await run(req("/api/carrel/v1/loud", { method: "POST" })))?.status).toBe(200);
+    expect(purged).toEqual(["carrel POST /api/carrel/v1/loud"]);
+  });
+
   it("purges for a publish and a draft over a live post, never for a draft of an item that is not live", async () => {
     const purged: string[] = [];
     const run = stepRunner(

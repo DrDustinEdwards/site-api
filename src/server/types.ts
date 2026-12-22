@@ -78,6 +78,8 @@ export interface SiteApi {
   /** True when the request's path is inside the prefix. Mount the handler only where this holds. */
   matches(request: Request): boolean;
   handle(request: Request, ctx?: WaitUntil): Promise<Response>;
+  /** The site's own route this request is for (`routes`), if it is one. */
+  siteRoute(request: Request): SiteRoute | undefined;
   /**
    * The site's maintenance pass: prunes the store, empties the content trash of items past TRASH_DAYS and runs failed
    * publish hooks again. Call it from the site's cron (`scheduled()`, under `ctx.waitUntil`); safe to run as often as wanted.

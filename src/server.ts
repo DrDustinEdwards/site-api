@@ -331,6 +331,10 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
   return {
     matches: (request) => insidePrefix(new URL(request.url).pathname),
     handle,
+    siteRoute: (request) => {
+      const path = new URL(request.url).pathname.slice(PREFIX.length) || "/";
+      return own.find((route) => route.method === request.method && route.pattern.test(path));
+    },
     runMaintenance,
     // HEAD as well, so a link checker's HEAD meets the same noindex answer as a browser's GET.
     matchesPreviewLink: (request) =>
