@@ -1,6 +1,7 @@
 import type { SiteAdapter } from "../adapter.js";
 import type { PublishHook } from "../hooks.js";
 import type { SiteApiStore } from "../store.js";
+import type { SiteRoute } from "./http.js";
 
 /** The site's RateLimiter Durable Object namespace (site-runtime ./rate-limit/durable-object), which counts exactly. */
 export interface RateLimiter {
@@ -46,6 +47,8 @@ export interface SiteApiConfig {
    * mentions is safe to retry under its change id (capabilities.replay); a preview link's create and revoke are not. Absent: nothing is kept between requests.
    */
   store?: SiteApiStore;
+  /** The site's own routes under the prefix, behind the same guard (`SiteRoute`). */
+  routes?: SiteRoute[];
 }
 
 /** What one `runMaintenance` pass did. */

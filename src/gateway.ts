@@ -21,7 +21,10 @@ export interface StandardHooks {
   webmention: PublishHook;
 }
 
-export interface StandardSiteApiOptions extends Pick<SiteApiConfig, "adapter" | "key" | "limiter"> {
+export interface StandardSiteApiOptions extends Pick<
+  SiteApiConfig,
+  "adapter" | "key" | "limiter" | "routes"
+> {
   /** The site's D1: the replay store, preview links, failed hooks' retries and the webmentions sent. */
   db: D1Like;
   /** The production origin and the site's IndexNow key (Prelum's submitIndexNow sends nothing from another origin). */
@@ -46,6 +49,7 @@ export function standardSiteApi(options: StandardSiteApiOptions): SiteApi {
     adapter: options.adapter,
     key: options.key,
     limiter: options.limiter,
+    routes: options.routes,
     store,
     hooks,
   });
