@@ -333,7 +333,11 @@ export function createSiteApi(config: SiteApiConfig): SiteApi {
     handle,
     siteRoute: (request) => {
       const path = new URL(request.url).pathname.slice(PREFIX.length) || "/";
-      return own.find((route) => route.method === request.method && route.pattern.test(path));
+      // The route that answers, as `handle` picks it: a contract route on the same path and method is not the site's.
+      const hit = routes.find(
+        (route) => route.method === request.method && route.pattern.test(path),
+      );
+      return own.find((route) => route === hit);
     },
     runMaintenance,
     // HEAD as well, so a link checker's HEAD meets the same noindex answer as a browser's GET.

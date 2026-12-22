@@ -66,6 +66,45 @@ describe("siteApiStep", () => {
     expect(purged).toEqual(["carrel POST /api/carrel/v1/loud"]);
   });
 
+  it("still purges for a contract write whose path a site route also names", async () => {
+    const purged: string[] = [];
+    const run = stepRunner(
+      createSiteApi({
+        adapter: memoryAdapter(),
+        key: KEY,
+        limiter: allow,
+        routes: [
+          {
+            method: "POST",
+            pattern: /^\/content\/[^/]+\/publish$/,
+            run: async () => Response.json({ mine: true }),
+          },
+        ],
+      }),
+      purged,
+    );
+    const saved = (await (
+      await run(
+        req("/api/carrel/v1/content/shadowed/draft", {
+          method: "PUT",
+          ...body({
+            source: "---\ntitle: A\n---\n\nText\n",
+            expectedVersion: null,
+            changeId: "c1",
+          }),
+        }),
+      )
+    )?.json()) as { version: string };
+    const published = await run(
+      req("/api/carrel/v1/content/shadowed/publish", {
+        method: "POST",
+        ...body({ expectedVersion: saved.version, changeId: "c2" }),
+      }),
+    );
+    expect(((await published?.json()) as { mine?: boolean }).mine).toBeUndefined();
+    expect(purged).toEqual(["carrel POST /api/carrel/v1/content/shadowed/publish"]);
+  });
+
   it("purges for a publish and a draft over a live post, never for a draft of an item that is not live", async () => {
     const purged: string[] = [];
     const run = stepRunner(
