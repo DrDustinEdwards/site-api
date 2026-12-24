@@ -70,7 +70,7 @@
   "devDependencies": {
     "@changesets/cli": "3.2.0",
     "@drdustinedwards/site-helpers": "github:DrDustinEdwards/prelum#v1.1.0",
-    "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v1.0.4",
+    "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v1.0.5",
     "@dustinedwards/site-runtime": "github:DrDustinEdwards/site-runtime#v1.3.1",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
