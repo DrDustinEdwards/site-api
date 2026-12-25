@@ -314,6 +314,45 @@ describe("PLANT: an upload the site does not accept", () => {
     ).toBe(201);
   });
 
+  it("refuses an SVG whose handler is spelled with a reference or set by an animation, or that loads from outside itself", () => {
+    const limits = { maxBytes: 1 << 20, types: ["image/svg+xml"] };
+    const check = (body: string) =>
+      checkUpload(
+        "image/svg+xml",
+        new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`),
+        limits,
+      );
+    for (const body of [
+      '<rect on&#108;oad="x()"/>',
+      '<rect on&#x6c;oad="x()"/>',
+      '<rect><set attributeName="onmouseover" to="x()"/></rect>',
+      '<a><animate attributeName="href" values="#a;#b"/></a>',
+      "<a><set attributeName='xlink:href' to='#a'/></a>",
+      '<use href="data:image/svg+xml;base64,PHN2Zy8+#a"/>',
+      '<use xlink:href="https://example.com/a.svg#a"/>',
+      '<use data-note=">" href="/other.svg#a"/>',
+      '<image href="https://example.com/a.png"/>',
+      '<image href="data:image/svg+xml;base64,PHN2Zy8+"/>',
+      '<filter><feImage href="//example.com/a.png"/></filter>',
+      "<style>@import 'https://example.com/a.css';</style>",
+      '<style>rect{fill:url("https://example.com/a.svg#g")}</style>',
+      '<rect fill="url(data:image/png;base64,AAAA)"/>',
+    ]) {
+      expect(check(body)?.message, body).toContain("loaded from elsewhere");
+    }
+    // What an ordinary drawing does: its own parts by id, a picture held in the file, and a moving shape.
+    for (const body of [
+      '<defs><linearGradient id="g"/><path id="p" d="M0 0"/></defs><use href="#p" fill="url(#g)"/>',
+      "<use xlink:href='#p'/><rect style=\"fill:url('#g')\" clip-path=\"url( #c )\"/>",
+      '<image href="data:image/png;base64,iVBORw0KGgo="/>',
+      '<circle r="5"><animate attributeName="cx" values="1;5;1" dur="3s"/></circle>',
+      '<a href="https://example.com/">&#169; 2027 &lt;Branch&gt; &#60;b&#62;</a>',
+      "<text>Press on = off</text>",
+    ]) {
+      expect(check(body), body).toBeNull();
+    }
+  });
+
   it("refuses an empty file, and a file name carrying a path", async () => {
     const { adapter, calls } = spied();
     const { api } = site(adapter);
