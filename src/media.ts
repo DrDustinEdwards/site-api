@@ -78,15 +78,40 @@ const SIGNATURES: Record<string, (b: Uint8Array) => boolean> = {
 };
 
 /**
- * Content that runs when a site serves the file from its own origin: script, event handlers, embedded documents and
- * javascript: links in an SVG, and JavaScript actions in a PDF. Such a file is refused rather than cleaned, since the
+ * Content that runs when a site serves the file from its own origin: script, event handlers, embedded documents,
+ * javascript: links and anything loaded from outside the file in an SVG, and JavaScript actions in a PDF. Such a file is refused rather than cleaned, since the
  * package does not rewrite what an editor uploads. A heuristic on the decoded bytes: the PDF test does not see a name
  * written with `#xx` escapes or an action inside a compressed object stream, so it is a guard for an editor's mistake,
  * not a scanner for hostile files (a site that serves uploads from its own origin sets a CSP on them as well).
  */
+/** Character references decoded, so a name or a scheme spelled with one reads as it does once parsed; `<` stays text. */
+const decodeRefs = (text: string) =>
+  text.replace(/&#(?:x([0-9a-f]+)|(\d+));?/gi, (whole, hex: string, dec: string) => {
+    const code = hex ? parseInt(hex, 16) : Number(dec);
+    return code === 0x3c || code > 0x10ffff ? whole : String.fromCodePoint(code);
+  });
+
+const RASTER_DATA = /^data:image\/(?:png|jpe?g|gif|webp|avif)[;,]/i;
+/** An element that loads what its link names, whole, with attribute values that may hold `>`. */
+const LOADING_TAG = /<(?:[^\s/>:]+:)?(use|image|feImage)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+const LINK = /\b(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+/** A `use`, `image` or `feImage` that loads anything but a part of this file or, for a picture, raster data held in it. */
+function loadsFromOutside(text: string): boolean {
+  for (const tag of text.matchAll(LOADING_TAG)) {
+    const picture = tag[1]!.toLowerCase() !== "use";
+    for (const link of tag[0].matchAll(LINK)) {
+      const target = (link[1] ?? link[2] ?? "").trim();
+      if (!target.startsWith("#") && !(picture && RASTER_DATA.test(target))) return true;
+    }
+  }
+  return false;
+}
+
 const ACTIVE: Record<string, (b: Uint8Array) => boolean> = {
   "image/svg+xml": (b) => {
-    const text = new TextDecoder().decode(b);
+    const raw = new TextDecoder().decode(b);
+    const text = decodeRefs(raw);
     // A browser drops tab, LF and CR from a URL, so java<TAB>script: is a script link; that strip is for the scheme only.
     const url = text.replace(/[\t\n\r]/g, "");
     return (
@@ -98,7 +123,12 @@ const ACTIVE: Record<string, (b: Uint8Array) => boolean> = {
         text,
       ) ||
       /javascript:/i.test(url) ||
-      /\b(?:xlink:)?(?:href|values|to|from|by)\s*=\s*(?:"[^"]*&|'[^']*&)/i.test(text)
+      /\b(?:xlink:)?(?:href|values|to|from|by)\s*=\s*(?:"[^"]*&|'[^']*&)/i.test(raw) ||
+      // An animation may set a handler or a link after the file loads.
+      /\battributeName\s*=\s*["']\s*(?:on|(?:xlink:)?href\b)/i.test(text) ||
+      // Nothing is loaded from outside the file: no element, style rule or import that names another file or address.
+      loadsFromOutside(url) ||
+      /url\((?!\s*["']?\s*#)|@import\b/i.test(url)
     );
   },
   "application/pdf": (b) => /\/(JS|JavaScript)\b/.test(new TextDecoder().decode(b)),
@@ -130,7 +160,7 @@ export function checkUpload(
     if (ACTIVE[contentType]?.(bytes))
       return {
         code: "invalid",
-        message: `The ${contentType} file holds script or an embedded page, which would run on the site. Export it without them.`,
+        message: `The ${contentType} file holds script, an embedded page, or a file loaded from elsewhere, which would run on the site. Export it without them.`,
       };
   }
   return null;
