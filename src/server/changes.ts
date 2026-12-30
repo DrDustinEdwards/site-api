@@ -125,13 +125,13 @@ export function pageChanges({
 
   // Runs the hooks on their queued rows: one that works drops its row, one that fails waits on the backoff.
   function tell(event: PublishEvent, queued: Map<string, string>): Promise<void> {
-    const { request: _r, ...kept } = event;
     return runHooks(
       hooks,
       event,
       log,
-      async (hook, error) => {
+      async (hook, error, left) => {
         if (!store) return;
+        const { request: _r, ...kept } = left;
         await store.putHookRetry({
           id: queued.get(hook.name) ?? crypto.randomUUID(),
           hook: hook.name,

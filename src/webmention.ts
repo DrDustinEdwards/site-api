@@ -9,9 +9,9 @@
 import { errorMessage } from "@dustinedwards/site-runtime/log";
 import { unescapeHtml } from "@dustinedwards/site-runtime/html";
 
-import type { PublishHook } from "./hooks.js";
+import { UnfinishedHook, type PublishHook } from "./hooks.js";
 import { siteApiLog } from "./log.js";
-import { discard, guardedFetch, outboundRefusal } from "./outbound.js";
+import { discard, guardedFetch, OutboundRefusal, outboundRefusal } from "./outbound.js";
 import type { SiteApiStore } from "./store.js";
 
 const MAX_REDIRECTS = 5;
@@ -22,6 +22,13 @@ const MAX_BYTES = 1024 * 1024;
 // links. A link it did not tell is not kept; an earlier target it did not tell stays kept for the next run.
 const BUDGET_MS = 20_000;
 const MAX_TARGETS = 100;
+
+type Send = { source: string; target: string };
+
+/** A status a later try may not get: the receiver is busy or broken, not refusing. */
+const passing = (status: number) => status === 429 || status >= 500;
+/** The outbound guard's refusal when DNS did not answer, the only one that says nothing about the address. */
+const UNCHECKED = / could not be checked/;
 
 type Tag = { name: string; attrs: string; start: number; end: number; closing: boolean };
 
@@ -223,7 +230,8 @@ type TargetStore = Pick<SiteApiStore, "webmentionTargets" | "putWebmentionTarget
  * The webmention hook. While the page is live (a publish, an update) it reads the page and sends a webmention to each
  * page it links to, and to each it linked to the last time (so a removed link is heard); once it is not (an unpublish,
  * a delete, a trash), to each it last linked to, since the page is gone; on a rename, the old address too, as gone. One target failing is logged and
- * never stops the rest; a page that cannot be read, or a live one that has targets and comes back with no content element, fails
+ * never stops the rest; one that may work later (no answer, 429, 5xx) fails the hook with only the sends still owed, so the
+ * store's retries send those and no other. A page that cannot be read, or a live one that has targets and comes back with no content element, fails
  * the hook, so the store's retries run it again.
  */
 export function webmentionHook(options: {
@@ -239,15 +247,23 @@ export function webmentionHook(options: {
   const userAgent = options.userAgent ?? "site-api webmention sender";
   const log = options.log ?? siteApiLog;
 
-  async function send(source: string, target: string, deadline: AbortSignal): Promise<void> {
-    const say = (result: string) => log({ siteApi: "webmention", source, target, result });
+  /** Sends one webmention. Answers whether it is still owed: it failed in a way a later try may not. */
+  async function send(source: string, target: string, deadline: AbortSignal): Promise<boolean> {
+    const say = (result: string, owed = false) => {
+      log({ siteApi: "webmention", source, target, result });
+      return owed;
+    };
     try {
       const page = await getPage(doFetch, dnsFetch, target, userAgent, deadline);
       const endpoint = endpointOf(page.link, page.html, page.url);
       if (!endpoint) return say("no endpoint");
       // The endpoint is posted to once, never followed: checked like every address, DNS included.
-      if (await outboundRefusal(endpoint, { allowHttp: true, dnsFetch, signal: deadline }))
-        return say("refused endpoint");
+      const refusal = await outboundRefusal(endpoint, {
+        allowHttp: true,
+        dnsFetch,
+        signal: deadline,
+      });
+      if (refusal) return say("refused endpoint", UNCHECKED.test(refusal));
       const response = await doFetch(endpoint, {
         method: "POST",
         redirect: "manual",
@@ -256,10 +272,23 @@ export function webmentionHook(options: {
         signal: limit(deadline),
       });
       await discard(response);
-      say(response.ok ? "sent" : `endpoint answered ${response.status}`);
+      return response.ok
+        ? say("sent")
+        : say(`endpoint answered ${response.status}`, passing(response.status));
     } catch (error) {
-      say(errorMessage(error));
+      const { status } = error as { status?: number };
+      const owed =
+        error instanceof OutboundRefusal
+          ? UNCHECKED.test(error.message)
+          : status === undefined || passing(status);
+      return say(errorMessage(error), owed);
     }
+  }
+
+  /** Sends them all at once, and answers the ones still owed. */
+  async function sendAll(sends: Send[], deadline: AbortSignal): Promise<Send[]> {
+    const owed = await Promise.all(sends.map((s) => send(s.source, s.target, deadline)));
+    return sends.filter((_, n) => owed[n]);
   }
 
   async function update(
@@ -267,7 +296,7 @@ export function webmentionHook(options: {
     gone: boolean,
     deadline: AbortSignal,
     change: string,
-  ): Promise<void> {
+  ): Promise<Send[]> {
     // Read past the edge cache: a page stored there before this write's purge lands still has the old links, and the
     // cache keys on the query, so a query of this change's own is always a fresh render.
     const fresh = new URL(source);
@@ -292,7 +321,10 @@ export function webmentionHook(options: {
     const all = new Set([...links, ...before]).size;
     if (all > MAX_TARGETS)
       log({ siteApi: "webmention", source, result: `${all} targets, ${MAX_TARGETS} told` });
-    await Promise.all(told.map((target) => send(source, target, deadline)));
+    const owed = await sendAll(
+      told.map((target) => ({ source, target })),
+      deadline,
+    );
     // What is kept is the links that were told, and each earlier target not told this time, so a removal later
     // notifies every page that was told of the link.
     await options.store.putWebmentionTargets(
@@ -303,6 +335,7 @@ export function webmentionHook(options: {
       ],
       new Date().toISOString(),
     );
+    return owed;
   }
 
   return {
@@ -313,9 +346,16 @@ export function webmentionHook(options: {
       if (!event.url) return;
       const deadline = AbortSignal.timeout(BUDGET_MS);
       const change = event.changeId ?? String(Date.now());
-      if (event.previousUrl) await update(event.previousUrl, true, deadline, change);
-      // A page that is not live (after an unpublish, a delete, a trash, or a save to a draft) links to nothing now.
-      await update(event.url, event.status !== "published", deadline, change);
+      // A page that is not live (after an unpublish, a delete, a trash, or a save to a draft) links to nothing now. It goes
+      // before the old address: a page that cannot be read fails the whole hook, and nothing sent is forgotten.
+      const owed = event.unsent
+        ? await sendAll(event.unsent, deadline)
+        : [
+            ...(await update(event.url, event.status !== "published", deadline, change)),
+            ...(event.previousUrl ? await update(event.previousUrl, true, deadline, change) : []),
+          ];
+      if (owed.length > 0)
+        throw new UnfinishedHook(`${owed.length} webmentions not sent`, { ...event, unsent: owed });
     },
   };
 }
