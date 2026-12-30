@@ -36,6 +36,19 @@ export interface PublishEvent {
   /** On a rename of an item that was ever published: its old path, which now redirects, and that page's address. */
   previousPath?: string;
   previousUrl?: string;
+  /** On a retry of the webmention hook: the sends still owed, and nothing else runs. */
+  unsent?: Array<{ source: string; target: string }>;
+}
+
+/** Thrown by a hook that did part of its work: the retry runs `event`, which names what is left, not the whole event again. */
+export class UnfinishedHook extends Error {
+  constructor(
+    message: string,
+    readonly event: PublishEvent,
+  ) {
+    super(message);
+    this.name = "UnfinishedHook";
+  }
 }
 
 export interface PublishHook {
@@ -70,24 +83,29 @@ export function hears(hook: PublishHook, event: PublishEvent): boolean {
   return live === undefined || live === "published";
 }
 
-/** Runs one hook: null when it worked, else why it failed. */
-export async function hookError(hook: PublishHook, event: PublishEvent): Promise<string | null> {
+/** Runs one hook: null when it worked, else why it failed. `unfinished` is told the event an UnfinishedHook left for the retry. */
+export async function hookError(
+  hook: PublishHook,
+  event: PublishEvent,
+  unfinished?: (event: PublishEvent) => void,
+): Promise<string | null> {
   try {
     return (await hook.run(event)) === false ? "the hook reported a failure" : null;
   } catch (thrown) {
+    if (thrown instanceof UnfinishedHook) unfinished?.(thrown.event);
     return errorMessage(thrown);
   }
 }
 
 /**
  * Runs every hook that hears the event at once, and logs each one that fails. Never throws. `failed` is told
- * each failure, so the package keeps it for a retry where the site has a store.
+ * each failure and the event to run again, so the package keeps it for a retry where the site has a store.
  */
 export async function runHooks(
   hooks: readonly PublishHook[],
   event: PublishEvent,
   log: (entry: Record<string, unknown>) => void,
-  failed?: (hook: PublishHook, error: string) => Promise<void>,
+  failed?: (hook: PublishHook, error: string, left: PublishEvent) => Promise<void>,
   ran?: (hook: PublishHook, ok: boolean) => Promise<void>,
 ): Promise<void> {
   const { request: _r, ...logged } = event;
@@ -95,13 +113,14 @@ export async function runHooks(
     hooks
       .filter((hook) => hears(hook, event))
       .map(async (hook) => {
-        const error = await hookError(hook, event);
+        let left = event;
+        const error = await hookError(hook, event, (unfinished) => (left = unfinished));
         await ran?.(hook, error === null).catch((e) =>
           log({ siteApi: "hook-run-not-kept", hook: hook.name, error: String(e) }),
         );
         if (error === null) return;
         log({ siteApi: "hook-failed", hook: hook.name, ...logged, error });
-        await failed?.(hook, error).catch((e) =>
+        await failed?.(hook, error, left).catch((e) =>
           log({ siteApi: "hook-retry-failed", hook: hook.name, error: String(e) }),
         );
       }),

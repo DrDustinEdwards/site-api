@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "@dustinedwards/site-runtime/encoding";
 import { createSiteApi } from "../src/index.js";
+import { UnfinishedHook } from "../src/hooks.js";
 import { d1SiteApiStore, SITE_API_STORE_SQL } from "../src/store.js";
 import { memoryAdapter } from "../src/testing.js";
 import { d1 } from "./d1.js";
@@ -161,9 +162,55 @@ describe("hook retries", () => {
 
     expect((await api.runMaintenance({ now: new Date() })).retried).toBe(2);
     expect(ran).toEqual(["update"]);
+    expect(await store.hookRuns("c1")).toMatchObject([{ hook: "all", ok: true }]);
     expect(logs.filter((l) => l.error === "unreadable event").map((l) => l.siteApi)).toEqual([
       "change-gave-up",
       "hook-gave-up",
+    ]);
+    expect(await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10)).toEqual([]);
+  });
+
+  it("keeps what an unfinished hook left, so each retry runs only that", async () => {
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const seen: unknown[] = [];
+    const api = createSiteApi({
+      adapter: memoryAdapter(),
+      key: KEY,
+      limiter: allow,
+      log: () => {},
+      store,
+      hooks: [
+        {
+          name: "parts",
+          run: (event) => {
+            seen.push(event.unsent);
+            const unsent = event.unsent?.slice(1) ?? [
+              { source: "s", target: "1" },
+              { source: "s", target: "2" },
+            ];
+            if (unsent.length > 0) throw new UnfinishedHook("not done", { ...event, unsent });
+          },
+        },
+      ],
+    });
+    const event = { action: "update", id: "p", path: "/p", url: "https://x.test/p", changeId: "c" };
+    await store.putHookRetry({
+      id: "r",
+      hook: "parts",
+      event: JSON.stringify(event),
+      attempts: 0,
+      nextAt: "2020-01-01T00:00:00.000Z",
+      lastError: "x",
+    });
+    for (const day of [1, 2, 3, 4])
+      await api.runMaintenance({ now: new Date(Date.UTC(2027, 0, day)) });
+    expect(seen).toEqual([
+      undefined,
+      [
+        { source: "s", target: "1" },
+        { source: "s", target: "2" },
+      ],
+      [{ source: "s", target: "2" }],
     ]);
     expect(await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10)).toEqual([]);
   });

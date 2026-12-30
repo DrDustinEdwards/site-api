@@ -2,6 +2,7 @@
 // each is tested on the cases that would send to the wrong place; the hook once, end to end, against fake pages.
 
 import { describe, expect, it } from "vitest";
+import { hookError, type PublishEvent } from "../src/hooks.js";
 import { d1SiteApiStore, SITE_API_STORE_SQL } from "../src/store.js";
 import { addressRefusal, guardedFetch, OutboundRefusal } from "../src/outbound.js";
 import { endpointOf, outboundLinks, webmentionHook } from "../src/webmention.js";
@@ -355,6 +356,62 @@ describe("webmentionHook", () => {
     await hook.run(published);
     expect(asked).toHaveLength(2);
     expect(await store.webmentionTargets(PAGE)).toEqual([]);
+  });
+
+  it("sends again only to the targets that may still answer, and to a removed one", async () => {
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const status: Record<string, number> = { busy: 503, limited: 429, refuses: 400, works: 202 };
+    let sent: string[] = [];
+    let links = Object.keys(status);
+    const hook = webmentionHook({
+      store,
+      log: () => {},
+      fetch: withDns((async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const name = url.hostname.split(".")[0]!;
+        if (init?.method === "POST") {
+          sent.push(name);
+          return new Response(null, { status: status[name] });
+        }
+        const html =
+          name === "site"
+            ? `<article>${links.map((n) => `<a href="https://${n}.example/">x</a>`).join("")}</article>`
+            : '<link rel="webmention" href="/wm">';
+        return new Response(html, { headers: { "content-type": "text/html" } });
+      }) as typeof globalThis.fetch),
+    });
+    const left = async (event: PublishEvent) => {
+      sent = [];
+      let next = null as PublishEvent | null;
+      const error = await hookError(hook, event, (e) => (next = e));
+      expect(error === null).toBe(next === null);
+      return next;
+    };
+    const event: PublishEvent = {
+      action: "publish",
+      id: "a",
+      path: "/blog/a",
+      url: PAGE,
+      changeId: "c1",
+      status: "published",
+    };
+
+    const first = await left(event);
+    expect([...sent].sort()).toEqual(["busy", "limited", "refuses", "works"]);
+    status.busy = 202;
+    const second = await left(first!);
+    expect([...sent].sort()).toEqual(["busy", "limited"]);
+    status.limited = 202;
+    expect(await left(second!)).toBeNull();
+    expect(sent).toEqual(["limited"]);
+
+    // A link taken out while its site is down is still owed, though the page no longer names it.
+    links = ["works"];
+    status.refuses = 202;
+    status.busy = 500;
+    const removal = await left({ ...event, action: "update", changeId: "c2" });
+    expect(removal?.unsent).toEqual([{ source: PAGE, target: "https://busy.example/" }]);
+    expect(await store.webmentionTargets(PAGE)).toEqual(["https://works.example/"]);
   });
 
   it("gives up the body of a target that is not HTML", async () => {

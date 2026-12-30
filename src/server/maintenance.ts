@@ -49,7 +49,21 @@ export async function retryHooks(
         await store.dropHookRetry(retry.id);
         continue;
       }
-      const error = hook ? await hookError(hook, event) : "the site no longer has this hook";
+      const error = hook
+        ? await hookError(hook, event, (unfinished) => (event = unfinished))
+        : "the site no longer has this hook";
+      // The change's runs (GET /hooks/recent) hold the retries too: without them a hook that failed once read as failed for good.
+      if (hook && event.changeId)
+        await store
+          .putHookRun({
+            changeId: event.changeId,
+            hook: hook.name,
+            ok: error === null,
+            at: now.toISOString(),
+          })
+          .catch((e) =>
+            log({ siteApi: "hook-run-not-kept", hook: hook.name, error: errorMessage(e) }),
+          );
       const wait = HOOK_BACKOFF_MINUTES[retry.attempts];
       if (error === null || wait === undefined || !hook) {
         if (error !== null)
@@ -58,6 +72,7 @@ export async function retryHooks(
       } else {
         await store.putHookRetry({
           ...retry,
+          event: JSON.stringify(event),
           attempts: retry.attempts + 1,
           nextAt: later(now.getTime(), wait),
           lastError: error,
