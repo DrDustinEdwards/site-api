@@ -150,6 +150,17 @@ describe("the outbound guard", () => {
     );
   });
 
+  it("ends the DNS question at the caller's own deadline", async () => {
+    const dnsAborted: boolean[] = [];
+    const inner = withDns((async () => new Response("ok")) as typeof fetch);
+    const watch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("dns-query")) dnsAborted.push(init?.signal?.aborted === true);
+      return inner(input, init);
+    }) as typeof fetch;
+    await guardedFetch(watch, "https://public.example/", { signal: AbortSignal.abort() });
+    expect(dnsAborted).toEqual([true, true]);
+  });
+
   it("keeps the caller's credentials on a same-origin redirect and drops them on a hop to another origin", async () => {
     const seen: Array<[string, string | null, string | null]> = [];
     const site = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -282,5 +293,85 @@ describe("webmentionHook", () => {
     };
     await hook.run(event);
     expect(await store.webmentionTargets(PAGE)).toEqual(many.slice(0, 100));
+  });
+  const published = {
+    action: "publish" as const,
+    id: "a",
+    path: "/blog/a",
+    url: PAGE,
+    trigger: "request" as const,
+    changeId: "c1",
+    status: "published" as const,
+  };
+  const html = (body: string) => new Response(body, { headers: { "content-type": "text/html" } });
+
+  it("tells the removed links first, and keeps an earlier target it could not tell", async () => {
+    const old = Array.from({ length: 60 }, (_, i) => `https://old${i}.example/p`);
+    const next = Array.from({ length: 100 }, (_, i) => `https://new${i}.example/p`);
+    let post = `<article>${next.map((l) => `<a href="${l}">x</a>`).join("")}</article>`;
+    const asked: string[] = [];
+    const fetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === `${PAGE}?webmention=c1`) return html(post);
+      asked.push(String(input));
+      return new Response("", { status: 404 });
+    }) as typeof globalThis.fetch;
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    await store.putWebmentionTargets(PAGE, old, "2026-01-01T00:00:00.000Z");
+    const hook = webmentionHook({ store, fetch: withDns(fetch), log: () => {} });
+    await hook.run(published);
+    // Every page that lost its link heard, and the cap's other 40 went to the first new links.
+    expect(asked.filter((a) => a.includes("old"))).toHaveLength(60);
+    expect(await store.webmentionTargets(PAGE)).toEqual(next.slice(0, 40));
+
+    // Past the cap, the removals not told stay kept for the next run.
+    const many = Array.from({ length: 105 }, (_, i) => `https://gone${i}.example/p`);
+    await store.putWebmentionTargets(PAGE, many, "2026-01-01T00:00:00.000Z");
+    post = "<article></article>";
+    await hook.run(published);
+    expect(await store.webmentionTargets(PAGE)).toEqual(many.slice(100));
+  });
+
+  it("fails, telling no one, when a live page that has targets comes back with no content to read", async () => {
+    let page = () => html(`<article><a href="https://a.example/1">a</a></article>`);
+    const asked: string[] = [];
+    const fetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === `${PAGE}?webmention=c1`) return page();
+      asked.push(String(input));
+      return new Response("", { status: 404 });
+    }) as typeof globalThis.fetch;
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const hook = webmentionHook({ store, fetch: withDns(fetch), log: () => {} });
+    await hook.run(published);
+    expect(asked).toEqual(["https://a.example/1"]);
+    // An error page answered 200, then another type: neither is the post without its links.
+    for (const broken of [() => html("<p>Sorry.</p>"), () => new Response("{}")]) {
+      page = broken;
+      await expect(hook.run(published)).rejects.toThrow("no content to read its links from");
+    }
+    expect(asked).toHaveLength(1);
+    expect(await store.webmentionTargets(PAGE)).toEqual(["https://a.example/1"]);
+    // The post with its content and no link left is a removal, as before.
+    page = () => html("<article>No links now.</article>");
+    await hook.run(published);
+    expect(asked).toHaveLength(2);
+    expect(await store.webmentionTargets(PAGE)).toEqual([]);
+  });
+
+  it("gives up the body of a target that is not HTML", async () => {
+    let canceled = false;
+    const picture = new ReadableStream({ cancel: () => void (canceled = true) });
+    const fetch = (async (input: RequestInfo | URL) =>
+      String(input) === `${PAGE}?webmention=c1`
+        ? html(`<article><a href="https://a.example/big.png">a</a></article>`)
+        : new Response(picture, {
+            headers: { "content-type": "image/png" },
+          })) as typeof globalThis.fetch;
+    const hook = webmentionHook({
+      store: d1SiteApiStore(d1(SITE_API_STORE_SQL)),
+      fetch: withDns(fetch),
+      log: () => {},
+    });
+    await hook.run(published);
+    expect(canceled).toBe(true);
   });
 });

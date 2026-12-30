@@ -30,6 +30,8 @@ export interface OutboundOptions {
   allowHttp?: boolean;
   /** The fetch for DNS over HTTPS. Defaults to the fetch the caller passes `guardedFetch`, so a test injects one fetch. */
   dnsFetch?: typeof fetch;
+  /** The caller's own deadline: it ends the DNS question too, which otherwise runs on its own 5 seconds a record type. */
+  signal?: AbortSignal;
 }
 
 /** True for an IPv4 address (four numbers) that a public fetch may reach. */
@@ -148,7 +150,11 @@ const isLiteral = (host: string) => host.startsWith("[") || /^\d+\.\d+\.\d+\.\d+
  * Why the host name may not be fetched, from what DNS over HTTPS answers for it, or null when every A and AAAA answer is
  * public. No answer at all, or a resolver that cannot be asked, refuses: the guard fails closed.
  */
-export async function resolveRefusal(host: string, dnsFetch: typeof fetch): Promise<string | null> {
+export async function resolveRefusal(
+  host: string,
+  dnsFetch: typeof fetch,
+  signal?: AbortSignal,
+): Promise<string | null> {
   const name = host.toLowerCase().replace(/\.$/, "");
   const found: string[] = [];
   for (const type of ["A", "AAAA"] as const) {
@@ -156,7 +162,9 @@ export async function resolveRefusal(host: string, dnsFetch: typeof fetch): Prom
     try {
       const response = await dnsFetch(`${DOH}?name=${encodeURIComponent(name)}&type=${type}`, {
         headers: { accept: "application/dns-json" },
-        signal: AbortSignal.timeout(DOH_TIMEOUT_MS),
+        signal: signal
+          ? AbortSignal.any([AbortSignal.timeout(DOH_TIMEOUT_MS), signal])
+          : AbortSignal.timeout(DOH_TIMEOUT_MS),
       });
       if (!response.ok)
         return `The name ${name} could not be checked (the resolver answered ${response.status}).`;
@@ -183,7 +191,7 @@ export async function outboundRefusal(
   const refusal = addressRefusal(raw, options);
   if (refusal) return refusal;
   const host = new URL(raw).hostname;
-  return isLiteral(host) ? null : resolveRefusal(host, options.dnsFetch);
+  return isLiteral(host) ? null : resolveRefusal(host, options.dnsFetch, options.signal);
 }
 
 /**
@@ -208,7 +216,13 @@ export async function guardedFetch(
   let current = init;
   for (let hop = 0; ; hop++) {
     // Both run: the caller's rule never stands in for the guard, so an empty answer from it cannot skip the DNS check.
-    const refusal = options.refuse?.(url) || (await outboundRefusal(url, { ...options, dnsFetch }));
+    const refusal =
+      options.refuse?.(url) ||
+      (await outboundRefusal(url, {
+        ...options,
+        dnsFetch,
+        signal: options.signal ?? init.signal ?? undefined,
+      }));
     if (refusal) throw new OutboundRefusal(refusal);
     const response = await doFetch(url, { ...current, redirect: "manual" });
     const location = response.headers.get("location");
