@@ -30,6 +30,3 @@ export function megabytes(bytes: number): string {
     ? `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
     : `${Math.ceil(bytes / 1024)} KB`;
 }
-
-/** The most rounds one empty-trash intent sends; each round deletes up to the site's limit. */
-export const EMPTY_ROUNDS = 20;

@@ -131,6 +131,23 @@ describe("duplicates of files the site changed on the way in", () => {
     expect(adapter.mediaStore.size).toBe(1);
   });
 
+  it("stores a photo sent again after its file was replaced with another picture", async () => {
+    let salt = 0;
+    const { adapter, put } = changingSite(() => png(10, 10, {}, (salt = (salt + 37) % 200)), true);
+    const first = await put(photo, "image/jpeg", 1);
+    await adapter.media!.replace!(first.id, {
+      bytes: png(12, 12),
+      contentType: "image/png",
+      filename: "other.png",
+      expectedVersion: first.version!,
+      changeId: "r-1",
+    });
+    const again = await put(photo, "image/jpeg", 2);
+    expect(again.duplicateOf).toBeUndefined();
+    expect(again.id).not.toBe(first.id);
+    expect(adapter.mediaStore.size).toBe(2);
+  });
+
   it("still stores an upload on a site that has not applied SITE_API_STORE_SQL_V0_21, and logs it", async () => {
     const { adapter, put, logs } = changingSite(
       () => png(10, 10),

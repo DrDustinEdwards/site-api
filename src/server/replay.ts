@@ -11,12 +11,15 @@ import { BASE_HEADERS, fail, MAX_BODY_BYTES, type Log } from "./http.js";
 /** The writes that claim their change id: every one under content, media and mentions. */
 export const REPLAYED = /^\/(content|media|mentions)(\/|$)/;
 
-/** The writes whose body is the file's own bytes (an upload, a replacement): the only ones the media limit applies to. */
-const RAW_BODY = /^\/media(\/[^/]+\/file)?$/;
+/**
+ * The writes whose body is the file's own bytes (an upload, a replacement, a picture to suggest alt text for): the only
+ * ones the media limit applies to.
+ */
+const RAW_BODY = /^\/media(\/suggestions|\/[^/]+\/file)?$/;
 
 /**
  * The most a write's body may be, by route: a JSON route takes `MAX_BODY_BYTES`, so a key holder cannot make it hold a
- * media-sized body before the route's own limit refuses it; an upload or a replacement takes the media limit.
+ * media-sized body before the route's own limit refuses it; a route whose body is a file takes the media limit.
  */
 export function bodyCap(path: string, mediaMaxBytes: number): number {
   return RAW_BODY.test(path) ? Math.max(MAX_BODY_BYTES, mediaMaxBytes) : MAX_BODY_BYTES;
