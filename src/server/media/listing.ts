@@ -163,11 +163,7 @@ export function listingRoutes(ctx: MediaRouteContext): Route[] {
           decorative ? null : ((await media.get(id))?.filename ?? null),
         );
         const result = await media.setAlt(id, { ...input, alt: input.alt.trim(), decorative });
-        return answer(
-          MediaWriteResult,
-          { id, version: result.version, changeId: input.changeId },
-          "media alt",
-        );
+        return answer(MediaWriteResult, { id, ...result, changeId: input.changeId }, "media alt");
       },
     },
     {

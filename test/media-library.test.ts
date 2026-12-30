@@ -12,6 +12,7 @@ import {
   type MediaUse,
   type UploadImages,
 } from "../src/index.js";
+import { createSiteClient } from "../src/client.js";
 import { runConformance } from "../src/conformance.js";
 import { memoryAdapter } from "../src/testing.js";
 import { d1 } from "./d1.js";
@@ -281,6 +282,51 @@ describe("media library", () => {
     await adapter.list({ sort: "used", limit: 1 });
     expect(asked).toEqual([undefined, undefined]);
     expect([one.id, two.id]).toHaveLength(2);
+  });
+
+  it("saves a write to a table without the optional columns, and names what it did not keep", async () => {
+    const { adapter } = library();
+    const { fetch } = site({ ...memoryAdapter(), media: adapter });
+    const client = createSiteClient({ baseUrl: ORIGIN, key: KEY, fetch });
+    const warning = (fields: string) => [`Not saved, because this site does not keep: ${fields}.`];
+
+    const uploaded = await client.media.upload({
+      bytes: png(40, 30),
+      contentType: "image/png",
+      filename: "rule.png",
+      decorative: true,
+      changeId: "w-1",
+    });
+    expect(uploaded.warnings).toEqual(warning("decorative"));
+
+    const alt = await client.media.setAlt(uploaded.id, {
+      alt: "",
+      decorative: true,
+      expectedVersion: uploaded.version!,
+      changeId: "w-2",
+    });
+    expect(alt.warnings).toEqual(warning("decorative"));
+
+    const credit = await client.media.setCredit(uploaded.id, {
+      credit: "A. Writer",
+      license: "",
+      sourceUrl: null,
+      licenseExpires: null,
+      copyright: "A. Writer",
+      licenseUrl: "https://example.com/license",
+      acquireLicenseUrl: null,
+      expectedVersion: alt.version,
+      changeId: "w-3",
+    });
+    expect(credit.warnings).toEqual(warning("copyright, licenseUrl"));
+    expect((await adapter.get(uploaded.id))!.credit).toBe("A. Writer");
+
+    const plain = await client.media.setAlt(uploaded.id, {
+      alt: "A ruled line",
+      expectedVersion: credit.version,
+      changeId: "w-4",
+    });
+    expect(plain.warnings).toBeUndefined();
   });
 
   it("finds a re-upload, counts uses, refuses a delete in use and keeps copies in a backups bucket", async () => {

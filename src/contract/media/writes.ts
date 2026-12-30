@@ -56,6 +56,8 @@ export const MediaWriteResult = z.object({
   /** The file's version after the write. */
   version: Version,
   changeId: ChangeId,
+  /** What the request sent that the site did not keep, one sentence each. The rest of the write was saved. */
+  warnings: z.array(z.string()).optional(),
 });
 
 // ---------- focal point, caption and replace

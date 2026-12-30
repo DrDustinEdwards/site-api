@@ -72,7 +72,7 @@ export type MediaRecordWrite =
 
 /** The site's index of its files. `d1MediaStore` is one for the network's standard tables (MEDIA_LIBRARY_SQL). */
 export interface MediaLibraryStore {
-  /** Optional MediaItem fields the store keeps; any other is dropped on a write and never answered. */
+  /** Optional MediaItem fields the store keeps; any other is left out of a write, named in its `warnings`, and never answered. */
   keeps?: { decorative?: boolean; rights?: boolean };
   /** One file, trashed or not; null when the key is not a library file. */
   record(key: string): Promise<MediaRecord | null>;

@@ -91,7 +91,7 @@ export function fileRoutes(ctx: MediaRouteContext): Route[] {
         });
         return answer(
           MediaWriteResult,
-          { id, version: result.version, changeId: input.changeId },
+          { id, ...result, changeId: input.changeId },
           "media credit",
         );
       },

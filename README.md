@@ -172,6 +172,7 @@ Every write carries an `expectedVersion` and a Carrel `changeId`.
 - **Refusals.** A stale version is refused with `409 version-conflict` and the site's `currentVersion`. A version given for an id that does not exist is refused the same way, with a null `currentVersion`.
 - **`changeId`** goes into the site's commit or row, so Carrel's authorship record and the site's history join.
 - **`actor`** (v0.22.0, optional) names the person who made the write, `{ name }`, on every JSON write body; a DELETE takes `actorName`. The adapter gets it as `input.actor` and keeps it as the revision's author.
+- **Fields a site does not keep.** A media library whose table has no column for `decorative`, `copyright`, `licenseUrl`, or `acquireLicenseUrl` (`keeps`) still saves the rest of an upload, import, alt, or credit write, and names what it did not save in the answer's optional `warnings` (a list of sentences).
 - **Unknown fields.** A body field or query key the contract does not name is refused with `400 unknown-field` (v0.22.0).
 - **First publish.** A first publish from Carrel's key is allowed (Carrel design decision 2). Carrel decides who may trigger it.
 - **Deletes.** Unpublish returns an item to draft. A delete is the separate `DELETE /content/:id` of v0.3.0, below.

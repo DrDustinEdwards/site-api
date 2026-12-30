@@ -35,6 +35,7 @@ export function writeMethods(core: LibraryCore, options: MediaLibraryOptions) {
     itemWithUse,
     recordOf,
     atVersion,
+    notKept,
     write,
     moveTrash,
     claim,
@@ -103,6 +104,7 @@ export function writeMethods(core: LibraryCore, options: MediaLibraryOptions) {
         ...(await itemWithUse(record)),
         ...(embedded.length > 0 ? { embedded } : {}),
         ...(prepared.resizedFrom ? { resizedFrom: prepared.resizedFrom } : {}),
+        ...notKept(input.decorative ? { decorative: true } : {}),
       };
     },
 
