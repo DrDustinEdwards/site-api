@@ -247,6 +247,25 @@ describe("media", () => {
     });
   });
 
+  it("deletes only the files it listed when the trash holds more, and says more remain", async () => {
+    const { adapter, client, source } = setup();
+    for (let n = 0; n < 205; n++) {
+      const item = await upload(client, `f${n}.png`);
+      await client.media.trash(item.id, { expectedVersion: item.version!, changeId: `t-${n}` });
+    }
+    const { confirm } = await runMediaIntent(source, { intent: "empty-trash" });
+    expect(confirm).toMatchObject({ typeToConfirm: "200" });
+    const listed = (await client.media.list({ trashed: "only", limit: 200 })).items.map(
+      (i) => i.id,
+    );
+    const emptied = await runMediaIntent(source, { intent: "empty-trash", confirm: "200" });
+    expect(emptied.message).toBe(
+      "Deleted 200 files from the trash for good. More remain; empty the trash again.",
+    );
+    expect([...adapter.deleted].sort()).toEqual([...listed].sort());
+    expect(adapter.mediaStore.size).toBe(5);
+  });
+
   it("checks an upload against the site's limits before sending a byte, then uploads with its alt text", async () => {
     const { adapter, source, records } = setup({ media: { maxBytes: 64, types: ["image/png"] } });
     const big = await runMediaIntent(source, {

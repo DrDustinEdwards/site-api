@@ -127,7 +127,7 @@ export async function runMediaIntent(
       items: trash.items.map((i) => i.filename ?? i.id),
       fields: {},
     });
-    return ask ?? emptyTrash(source);
+    return ask ?? emptyTrash(source, trash.items.length);
   }
 
   const { targets, invalid } = targetsOf(input, MediaId);

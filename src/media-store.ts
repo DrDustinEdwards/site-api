@@ -312,7 +312,7 @@ export function d1MediaStore(
       if (current) return toRecord(current);
       const original = await db
         .prepare(
-          "SELECT m.* FROM media_revisions r JOIN media m ON m.key = r.media_key WHERE r.sha256 = ? AND r.reason IN ('upload', 'import') ORDER BY r.id ASC LIMIT 1",
+          "SELECT m.* FROM media_revisions r JOIN media m ON m.key = r.media_key WHERE r.sha256 = ? AND r.reason IN ('upload', 'import') AND NOT EXISTS (SELECT 1 FROM media_revisions x WHERE x.media_key = r.media_key AND x.reason = 'replace') ORDER BY r.id ASC LIMIT 1",
         )
         .bind(sha256)
         .first<Row>();

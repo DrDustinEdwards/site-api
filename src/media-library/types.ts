@@ -84,6 +84,7 @@ export interface MediaLibraryStore {
   /**
    * The file holding these bytes, trashed or not: one whose current bytes have this hash, the first uploaded; else one
    * that was uploaded or imported with it (an `upload` or `import` revision) before a shrink changed them, the earliest.
+   * A file since replaced holds another picture, so its upload no longer counts.
    */
   byHash(sha256: string): Promise<MediaRecord | null>;
   /** Adds a file at rev 0. Throws when the key is taken. */

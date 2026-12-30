@@ -5,6 +5,7 @@ import { focusOf } from "@dustinedwards/site-runtime/image";
 import { altRefusal } from "../../media.js";
 import {
   MAX_RESIZE_PASS,
+  MAX_TRASH_EMPTY,
   MediaSourceUrl,
   MediaTransformOp,
   type MediaTransformOp as TransformOp,
@@ -28,7 +29,7 @@ import {
   addFailure,
   firstResult,
 } from "../kit.js";
-import { EMPTY_ROUNDS, megabytes, parseMediaTags } from "./shared.js";
+import { megabytes, parseMediaTags } from "./shared.js";
 import { MEDIA_DONE } from "./uploads.js";
 
 /** Saves a file's credit, license, source address and license end, each the whole value after it. */
@@ -382,15 +383,16 @@ export async function setFileTags(
 }
 
 /**
- * Deletes for good every file in the trash, each through the site's own reference check: a file a
- * post still uses is refused and stays in the trash. Sends again while the site says more remain and
- * the last round deleted something.
+ * Deletes for good the `listed` files the person was shown and confirmed, the first of the trash, each through the
+ * site's own reference check: a file a post still uses is refused and stays in the trash. The site deletes from the top
+ * of its trash, `MAX_TRASH_EMPTY` a request, so the kit sends only the rounds those files take and never reaches a file
+ * that was not listed. It stops early when a round deleted nothing.
  */
-export async function emptyTrash(source: ContentSource): Promise<IntentResult> {
+export async function emptyTrash(source: ContentSource, listed: number): Promise<IntentResult> {
   const outcomes: Outcome[] = [];
   const refusedIds = new Set<string>();
   let more = false;
-  for (let round = 0; round < EMPTY_ROUNDS; round++) {
+  for (let round = 0; round < Math.ceil(listed / MAX_TRASH_EMPTY); round++) {
     // The site records file n under `<change id>-<n>` in the order it lists the trash, refused files
     // included, so the kit lists the same trash first to record the same ids.
     const order = source.record

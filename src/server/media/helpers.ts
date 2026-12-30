@@ -150,7 +150,10 @@ export function mediaHelpers(
     return jsonResponse(stored, 201, BASE_HEADERS);
   }
 
-  /** The file an earlier upload with this key became, where the site still holds it (trashed or not); else null. */
+  /**
+   * The file an earlier upload with this key became, where the site still holds it (trashed or not) and has not replaced
+   * it with another picture; else null.
+   */
   async function sentBefore(sha256: string) {
     const id = siteStore
       ? await siteStore
@@ -163,7 +166,8 @@ export function mediaHelpers(
           )
       : null;
     const found = id ? await media.get(id) : null;
-    if (!found) return null;
+    if (!found || (await media.history?.(found.id))?.some((r) => r.reason === "replace"))
+      return null;
     const { usedBy: _usedBy, twins: _twins, ...item } = found;
     return item;
   }

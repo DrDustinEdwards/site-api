@@ -4,8 +4,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { SiteApiError } from "../src/client.js";
+import { createSiteApi } from "../src/index.js";
+import { d1SiteApiStore, SITE_API_STORE_SQL } from "../src/store.js";
 import { memoryAdapter, type MemoryAdapterOptions } from "../src/testing.js";
-import { png, req, site, withDns, siteWithClient } from "./helpers.js";
+import { d1 } from "./d1.js";
+import { KEY, allow, png, req, site, withDns, siteWithClient } from "./helpers.js";
 
 const setup = (options: MemoryAdapterOptions = {}) => siteWithClient(memoryAdapter(options));
 
@@ -124,6 +127,28 @@ describe("suggestions before an upload", () => {
       `A picture of ${png(6, 6).length} bytes.`,
     );
     expect(adapter.mediaStore.size).toBe(0);
+  });
+
+  it("takes a picture up to the media limit on a site with a store, where a JSON write stops at 4 MB", async () => {
+    const adapter = memoryAdapter();
+    const api = createSiteApi({
+      adapter,
+      key: KEY,
+      limiter: allow,
+      store: d1SiteApiStore(d1(SITE_API_STORE_SQL)),
+    });
+    const picture = new Uint8Array(4_500_000);
+    picture.set(png(4, 4));
+    expect(picture.length).toBeLessThan(adapter.media!.limits.maxBytes);
+    const response = await api.handle(
+      req("/api/carrel/v1/media/suggestions", {
+        method: "POST",
+        body: picture,
+        headers: { "content-type": "image/png" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ alt: "A picture of 4500000 bytes." });
   });
 
   it("PLANT: answers 501 on a site without it and 400 for what is not a picture or not an address it may fetch, before the model", async () => {

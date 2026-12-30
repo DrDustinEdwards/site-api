@@ -321,6 +321,27 @@ describe("media library", () => {
     expect(backups.objects.size).toBe(2);
   });
 
+  it("stops finding a re-upload once the file was replaced with another picture, and finds the new picture", async () => {
+    const { adapter, db } = library();
+    const first = await upload(adapter, png(800, 600));
+    const { sha256: sent } = db.db
+      .prepare("SELECT sha256 FROM media_revisions WHERE reason = 'upload'")
+      .get() as { sha256: string };
+    expect((await adapter.findByHash!(sent))!.id).toBe(first.id);
+    await adapter.replace!(first.id, {
+      bytes: png(700, 500),
+      contentType: "image/png",
+      filename: "egret.png",
+      expectedVersion: "r0",
+      changeId: "c-r",
+    });
+    expect(await adapter.findByHash!(sent)).toBeNull();
+    const { sha256: now } = db.db
+      .prepare("SELECT sha256 FROM media_revisions WHERE reason = 'replace'")
+      .get() as { sha256: string };
+    expect((await adapter.findByHash!(now))!.id).toBe(first.id);
+  });
+
   it("stores a quarter turn as a new file on a site whose pages hold the size, and refuses a replace of another size", async () => {
     const { adapter } = library({ replaceKeepsSize: true });
     const item = await upload(adapter, png(800, 600));
