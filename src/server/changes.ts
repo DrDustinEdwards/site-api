@@ -216,7 +216,20 @@ export function pageChanges({
 
   /** The cron's half: finishes a change row a dying Worker left, or drops it when its write never happened. */
   async function resolve(retry: HookRetry): Promise<void> {
-    const change = JSON.parse(retry.event) as Change;
+    let change: Change;
+    try {
+      change = JSON.parse(retry.event) as Change;
+    } catch {
+      // As for a hook's row: one that cannot be read can never be finished, and thrown from here it would stop every row behind it.
+      log({
+        siteApi: "change-gave-up",
+        level: "error",
+        attempts: retry.attempts,
+        error: "unreadable event",
+      });
+      await store!.dropHookRetry(retry.id);
+      return;
+    }
     try {
       const after = await readPage(change.newId ?? change.id);
       const gone = change.action === "delete" || change.action === "trash";

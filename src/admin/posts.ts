@@ -115,7 +115,11 @@ export async function runPostsIntent(
     return refused("This site does not make preview links.");
   // Where the site lists backlinks, the posts that link to each one about to go, for the confirm to warn with.
   const linked = async () => {
-    if (capabilities?.backlinks !== true || text(input, "confirm") !== "") return [];
+    if (
+      capabilities?.backlinks !== true ||
+      text(input, "confirm").trim() === String(targets.length)
+    )
+      return [];
     const found = await Promise.all(
       targets.map(async (t) => ({
         id: t.id,

@@ -477,6 +477,11 @@ describe("posts", () => {
       backlinks: [{ id: "a", linkedFrom: [{ id: "b", title: "B", path: null }] }],
     });
     expect(asked.confirm!.lead).toContain("1 link from other posts will break");
+    // A count that is not the one asked for confirms nothing: it asks again, with the links.
+    const wrong = await runPostsIntent(source, { intent: "trash", ids: ["a"], confirm: "2" });
+    expect(wrong).toMatchObject({ ok: false, confirm: { typeToConfirm: "1" } });
+    expect(wrong.confirm!.backlinks).toHaveLength(1);
+    expect((await client.get("a")).trashedAt).toBeNull();
     expect(
       await runPostsIntent(source, { intent: "trash", ids: ["a"], confirm: "1" }),
     ).toMatchObject({ ok: true });
@@ -485,6 +490,39 @@ describe("posts", () => {
     expect(await runPostsIntent(source, { intent: "trash", ids: ["b"] })).toMatchObject({
       ok: true,
     });
+  });
+
+  it("does not say a post was left as it was when the site failed or never answered, only when it refused", async () => {
+    const { adapter, client, source } = setup();
+    await post(client, "a", "title: A", true);
+    const timedOut = {
+      ...client,
+      unpublish: async () => {
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      },
+    };
+    const unsure =
+      "The site did not confirm this change, so the post may or may not have changed. Reload to check.";
+    expect(
+      (await runPostsIntent({ ...source, client: timedOut }, { intent: "unpublish", ids: ["a"] }))
+        .outcomes![0]!.message,
+    ).toBe(unsure);
+    adapter.content.unpublish = async () => {
+      throw new Error("the database is down");
+    };
+    expect(
+      (await runPostsIntent(source, { intent: "unpublish", ids: ["a"] })).outcomes![0]!.message,
+    ).toBe(unsure);
+    const refusing = {
+      ...client,
+      unpublish: async () => {
+        throw new SiteApiError(429, null);
+      },
+    };
+    expect(
+      (await runPostsIntent({ ...source, client: refusing }, { intent: "unpublish", ids: ["a"] }))
+        .outcomes![0]!.message,
+    ).toBe("The site did not accept this change. The post was left as it was.");
   });
 
   it("keeps a trash's Undo and says so when the held schedule cannot be canceled after the site write", async () => {
