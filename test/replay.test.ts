@@ -145,6 +145,7 @@ describe("hook retries", () => {
     });
     const due = { attempts: 1, nextAt: "2020-01-01T00:00:00.000Z", lastError: "x" };
     await store.putHookRetry({ id: "a-bad", hook: "all", event: "{not json", ...due });
+    await store.putHookRetry({ id: "0-bad", hook: "site-api:change", event: "{not json", ...due });
     await store.putHookRetry({
       id: "b-good",
       hook: "all",
@@ -160,9 +161,10 @@ describe("hook retries", () => {
 
     expect((await api.runMaintenance({ now: new Date() })).retried).toBe(2);
     expect(ran).toEqual(["update"]);
-    expect(logs.some((l) => l.siteApi === "hook-gave-up" && l.error === "unreadable event")).toBe(
-      true,
-    );
+    expect(logs.filter((l) => l.error === "unreadable event").map((l) => l.siteApi)).toEqual([
+      "change-gave-up",
+      "hook-gave-up",
+    ]);
     expect(await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10)).toEqual([]);
   });
 

@@ -414,10 +414,14 @@ export function failure(
         ? `site ${error.status} ${error.body?.error ?? ""}`
         : String(error),
   });
+  // A refusal (below 500) changed nothing. A failure or no answer in time may have come after the write landed.
   return {
     id,
     ok: false,
-    message: `The site did not accept this change. The ${noun} was left as it was.`,
+    message:
+      error instanceof SiteApiError && error.status < 500
+        ? `The site did not accept this change. The ${noun} was left as it was.`
+        : `The site did not confirm this change, so the ${noun} may or may not have changed. Reload to check.`,
   };
 }
 

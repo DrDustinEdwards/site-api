@@ -3,7 +3,7 @@
 export default {
   getReleaseLine: async (changeset) => {
     const [first, ...rest] = changeset.summary.trim().split("\n");
-    return `- ${first}${rest.map((line) => `\n  ${line}`.trimEnd()).join("")}`;
+    return `- ${first}${rest.map((line) => `\n${`  ${line}`.trimEnd()}`).join("")}`;
   },
   getDependencyReleaseLine: async () => "",
 };
