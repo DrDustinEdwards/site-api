@@ -21,7 +21,8 @@ export interface D1BatchLike extends D1Like {
  * in the contract's spelling; `focus` "XxY". Each earlier set of a file's bytes is a `media_revisions` row naming its copy
  * (`copy_key`). The triggers log every insert, update and delete of a row, so no write path can forget to. A site that
  * keeps the `decorative` flag and the rights fields runs MEDIA_LIBRARY_RIGHTS_SQL once after this, then passes
- * `d1MediaStore(db, { keeps: { decorative: true, rights: true } })`; without it those fields are dropped on a write.
+ * `d1MediaStore(db, { keeps: { decorative: true, rights: true } })`; without it those fields are
+ * not saved, and the write's answer says so in `warnings`.
  */
 export const MEDIA_LIBRARY_SQL = `CREATE TABLE media (
   key TEXT PRIMARY KEY NOT NULL,

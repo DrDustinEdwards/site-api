@@ -143,7 +143,7 @@ describe("the v0.12.0 contract", () => {
     ]);
   });
 
-  it("answers an upload with MediaItem and three optional properties more, so a v0.12.0 reader's MediaItem still parses it", () => {
+  it("answers an upload with MediaItem and four optional properties more, so a v0.12.0 reader's MediaItem still parses it", () => {
     additiveOnly(V0120.schemas.MediaItem!, now("MediaUploadResult"), "MediaUploadResult");
     expect(added(V0120.schemas.MediaItem!, now("MediaUploadResult")).sort()).toEqual(
       [
@@ -152,6 +152,7 @@ describe("the v0.12.0 contract", () => {
         "duplicateOf",
         "embedded",
         "resizedFrom",
+        "warnings",
       ].sort(),
     );
   });

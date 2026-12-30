@@ -37,6 +37,8 @@ export const V0220_ADDED: Record<string, string[]> = {
   // contentTranscript and transcriptVersion are v0.36.0, listed here for the same reason as transcript.
   Capabilities: ["backlinks", "contentHasDraft", "contentTranscript", "hooks", "previewLinkHours"],
   ErrorBody: ["field"],
+  // Later than v0.22.0, listed here for the same reason: an upload's warnings is in contract-v0.12.0.test.ts.
+  MediaWriteResult: ["warnings"],
   ContentSummary: ["hasDraft"],
   // transcript is v0.33.0: the one read-only property after v0.22.0, listed here so each earlier contract test sees it.
   ContentDoc: ["hasDraft", "transcript", "transcriptVersion"],

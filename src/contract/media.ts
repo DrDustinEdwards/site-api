@@ -294,6 +294,8 @@ export const MediaUploadResult = MediaItem.extend({
       bytes: z.number().int().min(0),
     })
     .optional(),
+  /** What the request sent that the site did not keep, one sentence each. The file is stored either way. */
+  warnings: z.array(z.string()).optional(),
 });
 
 export type MediaUploadLimits = z.infer<typeof MediaUploadLimits>;

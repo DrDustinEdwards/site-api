@@ -141,19 +141,30 @@ export function libraryCore(options: MediaLibraryOptions) {
     };
   }
 
+  /** A warning naming the fields a write sent with a value that `kept` leaves out; nothing where it keeps them all. */
+  function notKept(fields: MediaRecordFields): { warnings?: string[] } {
+    const saved = kept(fields);
+    const names = (Object.keys(fields) as (keyof MediaRecordFields)[]).filter(
+      (name) => !(name in saved) && Boolean(fields[name]),
+    );
+    return names.length > 0
+      ? { warnings: [`Not saved, because this site does not keep: ${names.join(", ")}.`] }
+      : {};
+  }
+
   /** A metadata write at the version the editor loaded. */
   async function write(
     op: MediaLibraryEvent["op"],
     id: string,
     input: { expectedVersion: string; changeId: string },
     fields: MediaRecordFields,
-  ): Promise<{ version: string }> {
+  ): Promise<{ version: string; warnings?: string[] }> {
     await recordOf(id);
     const record = settle(
       await store.writeAtRev(id, kept(fields), mediaRev(input.expectedVersion)),
     );
     await options.onWrite?.({ op, id, changeId: input.changeId });
-    return { version: mediaVersion(record.rev) };
+    return { version: mediaVersion(record.rev), ...notKept(fields) };
   }
 
   /** Trash and restore: a file already in the asked state, at the version it holds, answers that version unchanged. */
@@ -465,6 +476,7 @@ export function libraryCore(options: MediaLibraryOptions) {
     atVersion,
     settle,
     kept,
+    notKept,
     write,
     moveTrash,
     claim,

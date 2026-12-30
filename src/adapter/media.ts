@@ -41,6 +41,8 @@ export type MediaUploaded = MediaItem & {
   embedded?: MediaEmbeddedField[];
   /** The picture's size before the site shrank it. */
   resizedFrom?: { width: number; height: number; bytes: number };
+  /** What the request sent that the site did not keep, one sentence each. */
+  warnings?: string[];
 };
 
 /**
@@ -101,7 +103,7 @@ export interface MediaAdapter {
   setAlt?(
     id: string,
     input: { alt: string; decorative?: boolean; expectedVersion: string; changeId: string },
-  ): Promise<{ version: string }>;
+  ): Promise<{ version: string; warnings?: string[] }>;
   /** `tags` is the whole set after the write, already in the contract's spelling. */
   setTags?(
     id: string,
@@ -169,7 +171,7 @@ export interface MediaAdapter {
       expectedVersion: string;
       changeId: string;
     },
-  ): Promise<{ version: string }>;
+  ): Promise<{ version: string; warnings?: string[] }>;
   /**
    * Turns or mirrors the picture (capabilities.mediaTransform). The package has checked that the file exists, is at
    * `expectedVersion`, is `deletable` and is an image. In place (`asNewFile: false`): the same id and address, the old
