@@ -18,7 +18,8 @@ const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 5000;
 const MAX_BYTES = 1024 * 1024;
 // A hook runs in waitUntil, which a Worker gives about 30 seconds: every target is sent at once, and all of them stop
-// at BUDGET_MS, so the targets are always stored. A post linking to more than MAX_TARGETS pages tells the first ones, and keeps only those as the page's targets.
+// at BUDGET_MS, so the targets are always stored. A run tells at most MAX_TARGETS pages: the removed links first, then the page's first
+// links. A link it did not tell is not kept; an earlier target it did not tell stays kept for the next run.
 const BUDGET_MS = 20_000;
 const MAX_TARGETS = 100;
 
@@ -98,6 +99,11 @@ function region(
  * own origin are left out: they are the site's own. Comments, scripts and styles are never read.
  */
 export function outboundLinks(html: string, pageUrl: string): string[] {
+  return contentLinks(html, pageUrl) ?? [];
+}
+
+/** The same links; null when the page has none of the three content elements, which is not a page with no links. */
+function contentLinks(html: string, pageUrl: string): string[] | null {
   const text = unread(html);
   const entry = region(text, (t) => words(attr(t.attrs, "class")).includes("h-entry"));
   const area =
@@ -110,7 +116,7 @@ export function outboundLinks(html: string, pageUrl: string): string[] {
       )) ??
     region(text, (t) => t.name === "article") ??
     region(text, (t) => t.name === "main");
-  if (!area) return [];
+  if (!area) return null;
   const origin = new URL(pageUrl).origin;
   const links = new Set<string>();
   for (const tag of tags(text.slice(area.start, area.end))) {
@@ -178,9 +184,10 @@ async function getPage(
       status: response.status,
     });
   }
-  const html = /html/i.test(response.headers.get("content-type") ?? "")
-    ? await readHtmlPrefix(response)
-    : "";
+  const isHtml = /html/i.test(response.headers.get("content-type") ?? "");
+  // A body that is not read is given up, so its connection is freed.
+  if (!isHtml) await discard(response);
+  const html = isHtml ? await readHtmlPrefix(response) : "";
   return { url, link: response.headers.get("link"), html };
 }
 
@@ -216,7 +223,8 @@ type TargetStore = Pick<SiteApiStore, "webmentionTargets" | "putWebmentionTarget
  * The webmention hook. While the page is live (a publish, an update) it reads the page and sends a webmention to each
  * page it links to, and to each it linked to the last time (so a removed link is heard); once it is not (an unpublish,
  * a delete, a trash), to each it last linked to, since the page is gone; on a rename, the old address too, as gone. One target failing is logged and
- * never stops the rest; a page that cannot be read fails the hook, so the store's retries run it again.
+ * never stops the rest; a page that cannot be read, or a live one that has targets and comes back with no content element, fails
+ * the hook, so the store's retries run it again.
  */
 export function webmentionHook(options: {
   store: TargetStore;
@@ -238,7 +246,7 @@ export function webmentionHook(options: {
       const endpoint = endpointOf(page.link, page.html, page.url);
       if (!endpoint) return say("no endpoint");
       // The endpoint is posted to once, never followed: checked like every address, DNS included.
-      if (await outboundRefusal(endpoint, { allowHttp: true, dnsFetch }))
+      if (await outboundRefusal(endpoint, { allowHttp: true, dnsFetch, signal: deadline }))
         return say("refused endpoint");
       const response = await doFetch(endpoint, {
         method: "POST",
@@ -265,31 +273,34 @@ export function webmentionHook(options: {
     const fresh = new URL(source);
     fresh.searchParams.set("webmention", change);
     // A 404 or 410 page is no longer live: it links to nothing.
-    const links = gone
-      ? []
-      : outboundLinks(
-          (
-            await getPage(doFetch, dnsFetch, fresh.href, userAgent, deadline).catch((error) => {
-              if (/ 4(04|10)$/.test(error.message)) return { html: "" };
-              throw error;
-            })
-          ).html,
-          source,
-        );
+    const page = gone
+      ? null
+      : await getPage(doFetch, dnsFetch, fresh.href, userAgent, deadline).catch((error) => {
+          if (/ 4(04|10)$/.test(error.message)) return null;
+          throw error;
+        });
+    const read = page ? contentLinks(page.html, source) : [];
     const before = await options.store.webmentionTargets(source);
-    const targets = [...new Set([...links, ...before])];
-    if (targets.length > MAX_TARGETS)
-      log({
-        siteApi: "webmention",
-        source,
-        result: `${targets.length} targets, the first ${MAX_TARGETS} told`,
-      });
-    const told = targets.slice(0, MAX_TARGETS);
+    // A live page with no content to read (an error page answered 200, another type) has not dropped its links: told
+    // as removals, every mention of the post would be taken down. The hook fails instead, so the store runs it again.
+    if (read === null && before.length > 0)
+      throw new Error(`${source} has no content to read its links from`);
+    const links = read ?? [];
+    // The removals first, up to the cap: they are owed, and behind a page of a hundred links they were never told.
+    const removed = before.filter((target) => !links.includes(target)).slice(0, MAX_TARGETS);
+    const told = [...links.slice(0, MAX_TARGETS - removed.length), ...removed];
+    const all = new Set([...links, ...before]).size;
+    if (all > MAX_TARGETS)
+      log({ siteApi: "webmention", source, result: `${all} targets, ${MAX_TARGETS} told` });
     await Promise.all(told.map((target) => send(source, target, deadline)));
-    // What is kept is what was told, so a removal later notifies only pages that were told of the link.
+    // What is kept is the links that were told, and each earlier target not told this time, so a removal later
+    // notifies every page that was told of the link.
     await options.store.putWebmentionTargets(
       source,
-      links.filter((link) => told.includes(link)),
+      [
+        ...links.filter((link) => told.includes(link)),
+        ...before.filter((target) => !told.includes(target)),
+      ],
       new Date().toISOString(),
     );
   }
