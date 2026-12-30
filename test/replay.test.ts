@@ -168,6 +168,21 @@ describe("hook retries", () => {
     expect(await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10)).toEqual([]);
   });
 
+  it("keeps the newer event when a row is put again, so a change marked hooks-kept does not run its hooks twice", async () => {
+    const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));
+    const row = { id: "r", hook: "site-api:change", nextAt: "2020-01-01T00:00:00.000Z" };
+    await store.putHookRetry({ ...row, event: '{"id":"p"}', attempts: 0, lastError: "x" });
+    await store.putHookRetry({
+      ...row,
+      event: '{"id":"p","hooksKept":true}',
+      attempts: 1,
+      lastError: "y",
+    });
+    expect(await store.dueHookRetries("2999-01-01T00:00:00.000Z", 10)).toMatchObject([
+      { event: '{"id":"p","hooksKept":true}', attempts: 1, lastError: "y" },
+    ]);
+  });
+
   it("keeps a delete's row for another try when the store cannot be read, and never marks a standing page gone", async () => {
     const adapter = memoryAdapter();
     const store = d1SiteApiStore(d1(SITE_API_STORE_SQL));

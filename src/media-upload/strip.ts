@@ -201,7 +201,8 @@ function jpegEnd(b: Uint8Array, scan: number): number {
 function cleanJpeg(b: Uint8Array): Uint8Array {
   if (b[0] !== 0xff || b[1] !== 0xd8) return b;
   const { segments, scan } = jpegSegments(b);
-  if (scan >= b.length) return b;
+  // A JPEG with no scan cannot be rewritten and may still hold its private fields: thrown, so the log says so.
+  if (scan >= b.length) throw new Error("the JPEG has no scan");
   const parts: Uint8Array[] = [b.subarray(0, 2)];
   let xmpAt = 1;
   for (const s of segments) {
@@ -263,8 +264,10 @@ const PNG_TEXT_KEPT = new Set(["Title", "Author", "Copyright", "Description"]);
 
 function cleanPng(b: Uint8Array): Uint8Array {
   const chunks = pngChunks(b);
-  // A file that does not walk to its IEND is not one the clean can rewrite.
-  if (u32be(b, 0) !== 0x89504e47 || chunks.at(-1)?.type !== "IEND") return b;
+  if (u32be(b, 0) !== 0x89504e47) return b;
+  // A file that does not walk to its IEND is not one the clean can rewrite, and it may still hold its private fields:
+  // thrown, so the log says so.
+  if (chunks.at(-1)?.type !== "IEND") throw new Error("the PNG does not reach its IEND");
   const parts: Uint8Array[] = [b.subarray(0, 8)];
   const xmp = freshXmp(pngBlocks(b));
   let wroteXmp = false;

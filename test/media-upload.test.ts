@@ -109,6 +109,24 @@ describe("stripMetadata on a file it cannot walk", () => {
     expect(lines[0]).toContain("image/jpeg");
     expect(lines[0]).toContain("cannot walk this block");
   });
+
+  it("says so in the log when a cut-off JPEG or PNG cannot be cleaned and keeps its private fields", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Each file is cut inside its metadata: no scan and no IEND follows, and the location is still in the bytes.
+    for (const [name, type] of [
+      ["photo.jpg", "image/jpeg"],
+      ["photo.png", "image/png"],
+    ] as const) {
+      const whole = fixture(name);
+      const cut = whole.subarray(0, latin(whole).indexOf("GPS") + 40);
+      expect(stripMetadata(cut, type), name).toBe(cut);
+    }
+    const lines = warn.mock.calls.map((c) => String(c[0]));
+    warn.mockRestore();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("the JPEG has no scan");
+    expect(lines[1]).toContain("the PNG does not reach its IEND");
+  });
 });
 
 describe("stripMetadata", () => {
@@ -215,6 +233,14 @@ describe("readEmbedded", () => {
       expect(readEmbedded(png(hostile), "image/png")).toEqual({});
       expect(readEmbedded(png(tags), "image/png")).toEqual({ credit: "<".repeat(300) });
       expect(readEmbedded(heif, "image/heic")).toEqual({});
+      // A date the contract refuses (month 13, February 30) is dropped: stored, it failed the upload and every list.
+      const dated = (date: string) =>
+        png(`<x:xmpmeta><exif:DateTimeOriginal>${date}</exif:DateTimeOriginal></x:xmpmeta>`);
+      for (const bad of ["2026-13-01T10:00:00", "2026-02-30T10:00:00"])
+        expect(readEmbedded(dated(bad), "image/png"), bad).toEqual({});
+      expect(readEmbedded(dated("2026-02-28T10:00:00"), "image/png")).toEqual({
+        takenAt: "2026-02-28T10:00:00",
+      });
     },
   );
 });

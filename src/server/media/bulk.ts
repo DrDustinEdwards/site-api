@@ -112,6 +112,9 @@ export function bulkRoutes(ctx: MediaRouteContext): Route[] {
         const refused: Array<{ id: string; message: string; usedBy?: MediaUse[] }> = [];
         for (const [n, id] of ids.slice(0, MAX_TRASH_EMPTY).entries()) {
           try {
+            // A file restored since the list was read is no longer trash: it stays.
+            const held = await media.get(id);
+            if (held && !held.trashedAt) continue;
             await media.delete(id, { changeId: `${input.changeId}-${n + 1}` });
             deleted.push(id);
           } catch (error) {

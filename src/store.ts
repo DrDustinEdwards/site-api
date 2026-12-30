@@ -327,7 +327,7 @@ export function d1SiteApiStore(db: D1Like): SiteApiStore {
       await db
         .prepare(
           `INSERT INTO hook_retries (id, hook, event, attempts, next_at, last_error) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET attempts = excluded.attempts, next_at = excluded.next_at, last_error = excluded.last_error`,
+           ON CONFLICT (id) DO UPDATE SET event = excluded.event, attempts = excluded.attempts, next_at = excluded.next_at, last_error = excluded.last_error`,
         )
         .bind(r.id, r.hook, r.event, r.attempts, r.nextAt, r.lastError)
         .run();

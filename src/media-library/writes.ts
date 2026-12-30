@@ -10,6 +10,7 @@ import {
 } from "../adapter.js";
 import { type MediaEmbeddedField } from "../contract.js";
 import { sha256Hex } from "@dustinedwards/site-runtime/encoding";
+import { siteApiLog } from "../log.js";
 import { kindOf, transformFocus, turnsSize } from "../media.js";
 import { mediaVersion, toArrayBuffer } from "../media-kit.js";
 import { REENCODED, prepareUpload } from "../media-upload.js";
@@ -137,10 +138,24 @@ export function writeMethods(core: LibraryCore, options: MediaLibraryOptions) {
         );
       }
       const extra = historyServed ? await listed(`${historyPrefix}${id}/`) : [];
-      // The file first, then its copies, at most 1000 keys a call (R2's limit).
-      await bucket.delete(id);
+      // The file first, then its copies, at most 1000 keys a call (R2's limit). The row is gone, so no later delete
+      // finds these bytes and the file would stay served: a failure is tried once more, then logged as an error.
       const gone = [...new Set([...copies, ...extra])];
-      for (let n = 0; n < gone.length; n += 1000) await bucket.delete(gone.slice(n, n + 1000));
+      const drop = async () => {
+        await bucket.delete(id);
+        for (let n = 0; n < gone.length; n += 1000) await bucket.delete(gone.slice(n, n + 1000));
+      };
+      await drop()
+        .catch(drop)
+        .catch((error: unknown) => {
+          siteApiLog({
+            siteApi: "media-bytes-left",
+            level: "error",
+            id,
+            error: errorMessage(error),
+          });
+          throw error;
+        });
       await options.onWrite?.({ op: "delete", id, changeId: input.changeId });
     },
 

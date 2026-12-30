@@ -1,3 +1,4 @@
+import { MediaItem } from "../contract.js";
 import { ascii } from "../media.js";
 import { u32be, utf8 } from "./bytes.js";
 import { type Blocks, type EmbeddedFields, type Facts, NONE } from "./types.js";
@@ -32,6 +33,8 @@ export function readEmbedded(bytes: Uint8Array, contentType: string): EmbeddedFi
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 }
 
+const TakenAt = MediaItem.shape.takenAt;
+
 function blocksOf(bytes: Uint8Array, contentType: string): Blocks {
   try {
     if (contentType === "image/jpeg") return jpegBlocks(bytes);
@@ -44,7 +47,11 @@ function blocksOf(bytes: Uint8Array, contentType: string): Blocks {
   return NONE;
 }
 
-/** The facts from each block, the first one found winning: XMP, then IPTC, then a PNG's text, then EXIF. */
+/**
+ * The facts from each block, the first one found winning: XMP, then IPTC, then a PNG's text, then EXIF. A date the
+ * contract would refuse (month 13, February 30) is no date: stored, it would fail the upload's answer and every list
+ * holding the file.
+ */
 export function factsOf(blocks: Blocks): Facts {
   const found: Facts = {};
   for (const source of [
@@ -54,7 +61,8 @@ export function factsOf(blocks: Blocks): Facts {
     safely(fromTiff, blocks.tiff),
   ]) {
     for (const [key, value] of Object.entries(source) as [keyof Facts, string | undefined][])
-      if (value && !found[key]) found[key] = value;
+      if (value && !found[key] && (key !== "takenAt" || TakenAt.safeParse(value).success))
+        found[key] = value;
   }
   return found;
 }

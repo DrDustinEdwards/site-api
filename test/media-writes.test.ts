@@ -210,6 +210,27 @@ describe("trash, restore and empty", () => {
     expect(result.more).toBe(true);
   });
 
+  it("leaves a file that was restored while the trash was being emptied", async () => {
+    const { client, addTrashedPair, adapter } = setup();
+    const { a, b } = await addTrashedPair();
+    const media = adapter.media!;
+    const real = media.delete.bind(media);
+    // The first delete is the moment another session restores the other file.
+    let other: string | null = null;
+    media.delete = async (id, opts) => {
+      if (other === null) {
+        other = id === a.id ? b.id : a.id;
+        const held = await media.get(other);
+        await media.restore!(other, { expectedVersion: held!.version!, changeId: "back" });
+      }
+      return real(id, opts);
+    };
+    const result = await client.media.emptyTrash({ changeId: "e" });
+    expect(result.deleted).toHaveLength(1);
+    expect(result).toMatchObject({ refused: [], more: false });
+    expect([...adapter.mediaStore.keys()]).toEqual([other]);
+  });
+
   it("deletes at most 100 per request and says when more remain", async () => {
     const { client, adapter } = setup();
     for (let i = 0; i < 102; i++) {
