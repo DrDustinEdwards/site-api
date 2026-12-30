@@ -358,8 +358,8 @@ describe("webmentionHook", () => {
   });
 
   it("gives up the body of a target that is not HTML", async () => {
-    let cancelled = false;
-    const picture = new ReadableStream({ cancel: () => void (cancelled = true) });
+    let canceled = false;
+    const picture = new ReadableStream({ cancel: () => void (canceled = true) });
     const fetch = (async (input: RequestInfo | URL) =>
       String(input) === `${PAGE}?webmention=c1`
         ? html(`<article><a href="https://a.example/big.png">a</a></article>`)
@@ -372,6 +372,6 @@ describe("webmentionHook", () => {
       log: () => {},
     });
     await hook.run(published);
-    expect(cancelled).toBe(true);
+    expect(canceled).toBe(true);
   });
 });
