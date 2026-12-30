@@ -249,7 +249,15 @@ describe("media library", () => {
       more: false,
     });
 
-    // A delete takes the row, its revisions, the object and every copy kept beside it.
+    // A delete takes the row, its revisions, the object and every copy kept beside it. An R2 delete that fails once is
+    // tried again: the row is already gone, so no later delete would reach the bytes.
+    const remove = media.delete;
+    let failed = false;
+    media.delete = async (keys) => {
+      if (failed) return remove(keys);
+      failed = true;
+      throw new Error("R2 down");
+    };
     await adapter.delete(item.id, { changeId: "c-d" });
     expect([...media.objects.keys()]).toEqual([]);
     expect(db.db.prepare("SELECT count(*) AS n FROM media_revisions").get()).toEqual({ n: 0 });
